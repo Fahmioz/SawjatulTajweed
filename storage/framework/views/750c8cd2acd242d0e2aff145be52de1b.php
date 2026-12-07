@@ -86,11 +86,12 @@
         
         <div class="err-ayah-display" id="err-ayah-display" dir="rtl"></div>
         <p class="err-detail" id="err-detail"></p>
+        <p class="err-retry-guidance" id="err-retry-guidance"></p>
         <div class="err-actions" style="width:100%; justify-content:center; margin-top:10px;">
-            <button class="btn-retry" onclick="retryWord()">
+            <button class="btn-retry" onclick="retryWord()" title="Retry only the current word; correctly recited words in this ayah are kept.">
                 <i class="fas fa-redo"></i> Try Again
             </button>
-            <button class="btn-retry" onclick="retryAyah()" style="background:#f59e0b; border-color:#d97706;">
+            <button class="btn-retry" onclick="retryAyah()" style="background:#f59e0b; border-color:#d97706;" title="Restart this ayah from word 1; previous ayahs are kept.">
                 <i class="fas fa-step-backward"></i> Retry Ayah
             </button>
             <button class="btn-restart" onclick="restartSurah()">
@@ -371,6 +372,27 @@ let st = {
 };
 
 // ── UI helpers ──────────────────────────────────────────────────────────────
+const memorizationSurahNumber = <?php echo e((int) $surahData['number']); ?>;
+const memorizationStatusUrl = '<?php echo e(route('student.memorization.status')); ?>';
+
+async function markCurrentSurahMemorized() {
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    for (const verse of processed) {
+        try {
+            await fetch(memorizationStatusUrl, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json' },
+                keepalive: true,
+                body: JSON.stringify({
+                    surah_number: memorizationSurahNumber,
+                    ayah_number: verse.number,
+                    status: 'memorized'
+                })
+            });
+        } catch (e) { /* per-ayah saving must not hide recitation success */ }
+    }
+}
+
 function show(id) {
     ['scr-idle','scr-active','scr-error','scr-success'].forEach(s => {
         document.getElementById(s).style.display = (s === id) ? 'flex' : 'none';
@@ -522,6 +544,7 @@ function processFinal(text) {
                     document.getElementById('stop-bar').style.display = 'none';
                     document.querySelectorAll('.ms-dot').forEach(d => d.className = 'ms-dot ok');
                     show('scr-success');
+                    markCurrentSurahMemorized();
                     return;
                 }
 
@@ -571,7 +594,15 @@ function showError() {
         `You said <span class="said-hl">${e.said}</span>, ` +
         `expected <span class="want-hl">${e.want}</span>`;
     document.getElementById('err-ayah-num').textContent = e.ayahNum;
-    document.getElementById('stop-bar').style.display   = 'none';
+    const retryGuidance = document.getElementById('err-retry-guidance');
+    if (retryGuidance) {
+        retryGuidance.textContent = e.wordPos > 1
+            ? `Try Again retries only word ${e.wordPos}; Retry Ayah starts this ayah from word 1.`
+            : 'At word 1, both retry choices start this ayah at the same place.';
+    }
+    // Keep Stop available on a mistake; Try Again / Retry Ayah must never
+    // remove the way to end the session.
+    document.getElementById('stop-bar').style.display   = 'flex';
     show('scr-error');
 }
 
@@ -610,7 +641,6 @@ function stopSession() {
 
 function retryWord() {
     // Remove the wrong display word, stay at same position
-    st.display = st.display.filter(w => !w.ok === false || w.ok); // keep only ok words
     st.display = st.display.filter(w => w.ok || w.sep);           // remove wrong word
     st.phase   = 'active';
     setDot(st.ayahIdx, 'active');
@@ -642,8 +672,10 @@ function retryAyah() {
 
 function restartSurah() {
     st = { phase: 'idle', ayahIdx: 0, wordIdx: 0, display: [], errInfo: null };
+    if (recog) { try { recog.stop(); } catch(e) {} }
     document.getElementById('transcript-box').innerHTML = '';
     document.getElementById('interim-box').textContent  = '';
+    document.getElementById('stop-bar').style.display   = 'none';
     document.getElementById('ms-prog').style.width      = '0%';
     document.getElementById('hdr-ayah').textContent     = '1';
     document.querySelectorAll('.ms-dot').forEach(d => d.className = 'ms-dot');

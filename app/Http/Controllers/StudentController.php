@@ -39,6 +39,14 @@ class StudentController extends Controller
         return view('students.index', compact('student', 'enrolledClassesCount', 'completedAssignments', 'averageScore', 'pendingAssignments'));
     }
 
+    public function profile()
+    {
+        $user = Auth::user();
+        $student = $user->student;
+
+        return view('students.profile', compact('user', 'student'));
+    }
+
     public function classes()
     {
         try {
@@ -494,7 +502,69 @@ class StudentController extends Controller
 
     public function memorization()
     {
-        return view('students.memorization');
+        $studentId = Auth::id();
+        $memorizedRows = \App\Models\MemorizationStatus::query()
+            ->where('student_id', $studentId)
+            ->where('status', 'memorized')
+            ->get(['surah_number', 'ayah_number']);
+
+        $memorizedAyahs = $memorizedRows->groupBy(
+            fn ($row) => (int) $row->surah_number
+        );
+
+        $memorizedSurahs = [];
+        $partialSurahs = [];
+        $verseCounts = [];
+
+        try {
+            $chapterResponse = Http::timeout(15)->get(
+                'https://api.qurancdn.com/api/qdc/chapters',
+                ['language' => 'en']
+            );
+            $chapters = $chapterResponse->ok()
+                ? ($chapterResponse->json('chapters') ?? [])
+                : [];
+        } catch (\Exception $e) {
+            $chapters = [];
+            Log::warning('Could not load Quran verse counts for memorization status: ' . $e->getMessage());
+        }
+
+        foreach ($chapters as $chapter) {
+            $surahNumber = (int) ($chapter['id'] ?? 0);
+            $verseCount = (int) ($chapter['verses_count'] ?? 0);
+            if ($surahNumber > 0 && $verseCount > 0) {
+                $verseCounts[$surahNumber] = $verseCount;
+            }
+        }
+
+        for ($surahNumber = 1; $surahNumber <= 114; $surahNumber++) {
+            $doneAyahs = collect($memorizedAyahs->get($surahNumber, collect()))
+                ->pluck('ayah_number')
+                ->map(fn ($n) => (int) $n)
+                ->unique()
+                ->values();
+
+            if ($doneAyahs->isEmpty()) {
+                continue;
+            }
+
+            $partialSurahs[] = $surahNumber;
+            $verseCount = (int) ($verseCounts[$surahNumber] ?? 0);
+            if ($verseCount > 0) {
+                $requiredAyahs = collect(range(1, $verseCount));
+                if ($requiredAyahs->diff($doneAyahs)->isEmpty()) {
+                    $memorizedSurahs[] = $surahNumber;
+                }
+            }
+        }
+
+        // Keep fully memorized surahs out of the in-progress group.
+        $partialSurahs = array_values(array_diff($partialSurahs, $memorizedSurahs));
+
+        return view('students.memorization', compact(
+            'memorizedSurahs',
+            'partialSurahs'
+        ));
     }
 
     public function memorizeSession($surah_number)

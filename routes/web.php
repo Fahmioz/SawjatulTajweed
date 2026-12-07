@@ -61,6 +61,8 @@ Route::middleware('auth')->group(function () {
     // Student dashboard/portal routes
     Route::get('/student/dashboard', [App\Http\Controllers\StudentController::class, 'index'])
         ->name('student.dashboard');
+    Route::get('/student/profile', [App\Http\Controllers\StudentController::class, 'profile'])
+        ->name('student.profile');
     Route::get('/student/classes', [App\Http\Controllers\StudentController::class, 'classes'])
         ->name('student.classes');
     Route::post('/student/enroll', [App\Http\Controllers\StudentController::class, 'enrollClass'])

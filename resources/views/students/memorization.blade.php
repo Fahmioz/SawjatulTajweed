@@ -5,6 +5,8 @@
 
 @section('content')
 @php
+    $memorizedSurahs = $memorizedSurahs ?? [];
+    $partialSurahs = $partialSurahs ?? [];
     $surahs = [
         1=>'Al-Fatiha',2=>'Al-Baqarah',3=>"Ali 'Imran",4=>"An-Nisa",5=>"Al-Ma'idah",
         6=>"Al-An'am",7=>"Al-A'raf",8=>'Al-Anfal',9=>'At-Tawbah',10=>'Yunus',
@@ -39,7 +41,7 @@
             <h2>Memorization</h2>
             <p>Choose any surah, review its ayahs, track progress, and memorize ayah by ayah.</p>
         </div>
-        <span class="stat-badge"><i class="fas fa-book-quran"></i> 114 Surahs</span>
+        <span class="stat-badge"><i class="fas fa-book-quran"></i> {{ count($memorizedSurahs) }} / 114 Memorized</span>
     </header>
 
     <section class="memorization-panel">
@@ -48,19 +50,39 @@
                 <h3>Surah status</h3>
                 <p>Open a surah to read it or start a memorization session.</p>
             </div>
-            <input type="search" id="surahFilter" placeholder="Search surah name or number..." aria-label="Search surahs">
+            <div class="memorization-filters">
+                <input type="search" id="surahFilter" placeholder="Search surah name or number..." aria-label="Search surahs">
+                <select id="memorizationFilter" aria-label="Filter memorization status">
+                    <option value="all">All surahs</option>
+                    <option value="memorized">Memorized</option>
+                    <option value="in-progress">In progress</option>
+                    <option value="not-memorized">Not memorized</option>
+                </select>
+            </div>
         </div>
 
         <div class="memorization-grid surah-grid" id="surahGrid">
             @foreach ($surahs as $number => $name)
+                @php
+                    $isMemorized = in_array($number, $memorizedSurahs, true);
+                    $isInProgress = in_array($number, $partialSurahs, true);
+                    $memorizationState = $isMemorized ? 'memorized' : ($isInProgress ? 'in-progress' : 'not-memorized');
+                @endphp
                 <a href="{{ route('student.memorization.surah', ['surah_number' => $number]) }}"
-                   class="surah-card"
+                   class="surah-card {{ $isMemorized ? 'is-memorized' : ($isInProgress ? 'is-in-progress' : '') }}"
                    data-surah-name="{{ strtolower($name) }}"
-                   data-surah-number="{{ $number }}">
+                   data-surah-number="{{ $number }}"
+                   data-memorization-status="{{ $memorizationState }}">
                     <span class="surah-number">{{ $number }}</span>
                     <span class="surah-card-copy">
                         <span class="surah-name">{{ $name }}</span>
-                        <span class="surah-action">Open surah <i class="fas fa-arrow-right"></i></span>
+                        @if($isMemorized)
+                            <span class="surah-memorized-badge"><i class="fas fa-check-circle"></i> Memorized</span>
+                        @elseif($isInProgress)
+                            <span class="surah-progress-badge">In progress</span>
+                        @else
+                            <span class="surah-action">Open surah <i class="fas fa-arrow-right"></i></span>
+                        @endif
                     </span>
                 </a>
             @endforeach
@@ -71,15 +93,20 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var filter = document.getElementById('surahFilter');
-    if (!filter) return;
-    filter.addEventListener('input', function () {
-        var query = this.value.toLowerCase().trim();
+    var statusFilter = document.getElementById('memorizationFilter');
+    function applySurahFilters() {
+        var query = filter ? filter.value.toLowerCase().trim() : '';
+        var status = statusFilter ? statusFilter.value : 'all';
         document.querySelectorAll('#surahGrid .surah-card').forEach(function (card) {
             var name = card.getAttribute('data-surah-name') || '';
             var number = card.getAttribute('data-surah-number') || '';
-            card.style.display = !query || name.includes(query) || number.includes(query) ? '' : 'none';
+            var matchesQuery = !query || name.includes(query) || number.includes(query);
+            var matchesStatus = status === 'all' || card.getAttribute('data-memorization-status') === status;
+            card.style.display = matchesQuery && matchesStatus ? '' : 'none';
         });
-    });
+    }
+    if (filter) filter.addEventListener('input', applySurahFilters);
+    if (statusFilter) statusFilter.addEventListener('change', applySurahFilters);
 });
 </script>
 @endsection
