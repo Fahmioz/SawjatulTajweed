@@ -1,4 +1,4 @@
-# TajTrainer Deployment Guide
+# SawtulTajweed Deployment Guide
 
 ## Database Migrations
 
@@ -586,7 +586,7 @@ For issues or questions, refer to TECHNOLOGY_STACK.md for complete system docume
 
 ## Telegram Bot Integration Guide
 
-This comprehensive guide will walk you through setting up the Telegram bot for TajTrainer from scratch. Follow each step carefully.
+This comprehensive guide will walk you through setting up the Telegram bot for SawtulTajweed from scratch. Follow each step carefully.
 
 ### Prerequisites
 
@@ -605,10 +605,10 @@ Before you begin, ensure you have:
    ```
    /newbot
    ```
-5. **Choose a name** for your bot (e.g., "TajTrainer Assistant")
+5. **Choose a name** for your bot (e.g., "SawtulTajweed Assistant")
    - This is the display name users will see
 6. **Choose a username** for your bot (must end in 'bot')
-   - Example: `TajTrainerBot` or `MyTajweedBot`
+   - Example: `SawtulTajweedBot` or `MyTajweedBot`
    - This username must be unique across all Telegram bots
 7. **Save your bot token** - BotFather will send you a message like:
    ```
@@ -627,7 +627,7 @@ While still chatting with BotFather:
    ```
    Select your bot, then send:
    ```
-   Welcome to TajTrainer! I can help you track your Tajweed progress, view statistics, and get personalized feedback on your Quran recitation practice.
+   Welcome to SawtulTajweed! I can help you track your Tajweed progress, view statistics, and get personalized feedback on your Quran recitation practice.
    ```
 
 2. **Set an about text** (shown in bot's profile):
@@ -636,7 +636,7 @@ While still chatting with BotFather:
    ```
    Select your bot, then send:
    ```
-   TajTrainer Bot - Your personal Tajweed learning assistant
+   SawtulTajweed Bot - Your personal Tajweed learning assistant
    ```
 
 3. **Set a profile picture** (optional):
@@ -652,7 +652,7 @@ While still chatting with BotFather:
    Select your bot, then send:
    ```
    start - Start the bot and see welcome message
-   link - Link your TajTrainer account
+   link - Link your SawtulTajweed account
    progress - View your learning progress
    stats - View detailed statistics
    errors - View common Tajweed errors
@@ -665,10 +665,10 @@ While still chatting with BotFather:
 2. **Add the bot configuration**:
    ```env
    TELEGRAM_BOT_TOKEN=1234567890:ABCdefGHIjklMNOpqrsTUVwxyz1234567
-   TELEGRAM_BOT_USERNAME=TajTrainerBot
+   TELEGRAM_BOT_USERNAME=SawtulTajweedBot
    ```
    - Replace `1234567890:ABCdefGHIjklMNOpqrsTUVwxyz1234567` with your actual token
-   - Replace `TajTrainerBot` with your bot's username (without @)
+   - Replace `SawtulTajweedBot` with your bot's username (without @)
 
 3. **Save the file** and clear Laravel's cache:
    ```bash
@@ -757,16 +757,16 @@ Run it once by visiting: `https://yourdomain.com/set_webhook.php`
 
 ### Step 6: Test Your Bot
 
-1. **Open Telegram** and search for your bot by username (e.g., `@TajTrainerBot`)
+1. **Open Telegram** and search for your bot by username (e.g., `@SawtulTajweedBot`)
 2. **Click "Start"** or send `/start`
 3. **You should receive a welcome message** explaining how to link your account
 4. **Try the `/help` command** to see all available commands
 
-### Step 7: Link Your TajTrainer Account
+### Step 7: Link Your SawtulTajweed Account
 
 To link your web account with the Telegram bot:
 
-1. **Log in to TajTrainer** web application with your student account
+1. **Log in to SawtulTajweed** web application with your student account
 2. **In Telegram**, send the command:
    ```
    /link YOUR_EMAIL
@@ -824,7 +824,7 @@ To link your web account with the Telegram bot:
 
 #### "/link command not working"
 
-- Make sure you're using a valid email registered in TajTrainer
+- Make sure you're using a valid email registered in SawtulTajweed
 - Check database connection is working
 - Verify users table has the email you're trying to link
 
@@ -889,7 +889,7 @@ All these URLs follow this pattern: `https://api.telegram.org/bot<YOUR_BOT_TOKEN
 
 ---
 
-**Congratulations! 🎉** Your Telegram bot is now integrated with TajTrainer!
+**Congratulations! 🎉** Your Telegram bot is now integrated with SawtulTajweed!
 
 ---
 

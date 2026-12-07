@@ -41,6 +41,8 @@ return [
 
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),
+        'base_url' => env('OPENAI_BASE_URL'),
+        'model' => env('OPENAI_MODEL', 'gpt-4o'),
     ],
 
     'python' => [

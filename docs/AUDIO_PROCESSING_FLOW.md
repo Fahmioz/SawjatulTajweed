@@ -1,8 +1,8 @@
 # Audio Processing Flow & Methodology
 
-## Complete TajTrainer Audio Processing Architecture
+## Complete SawtulTajweed Audio Processing Architecture
 
-This document outlines the complete flow of how audio recordings are processed in the TajTrainer system, from recording to analysis to display.
+This document outlines the complete flow of how audio recordings are processed in the SawtulTajweed system, from recording to analysis to display.
 
 ---
 

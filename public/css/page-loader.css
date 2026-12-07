@@ -1,0 +1,48 @@
+/* SawtulTajweed shared responsive page loader */
+.page-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(6, 8, 16, .92);
+    color: #f4f1e8;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .22s ease, visibility .22s ease;
+    backdrop-filter: blur(12px);
+}
+.page-loader.is-visible { opacity: 1; visibility: visible; pointer-events: auto; }
+.page-loader-card {
+    width: min(360px, 92vw);
+    padding: 30px 28px 26px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 22px;
+    background: linear-gradient(150deg, rgba(17,24,42,.98), rgba(9,13,24,.98));
+    box-shadow: 0 30px 90px rgba(0,0,0,.48);
+}
+.page-loader-brand { display: none; }
+.page-loader-spinner {
+    display: block;
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.13);
+    border-top-color: #e9b96e;
+    border-right-color: #58e3b0;
+    animation: page-loader-spin .85s linear infinite;
+}
+@keyframes page-loader-spin { to { transform: rotate(360deg); } }
+.page-loader-card b { display: block; font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif; font-size: 1.05rem; letter-spacing: -.03em; }
+.page-loader-card p { margin: 8px 0 0; color: #98a2bb; font-size: .86rem; line-height: 1.55; }
+.page-loader-card .page-loader-slow { display: none; margin-top: 12px; color: #e9b96e; }
+.page-loader.is-slow .page-loader-slow { display: block; }
+.page-loader-retry { display: none; margin: 16px auto 0; padding: 9px 16px; border-radius: 10px; border: 1px solid rgba(233,185,110,.4); background: rgba(233,185,110,.10); color: #f4f1e8; font-weight: 700; cursor: pointer; }
+.page-loader.is-stalled .page-loader-retry { display: inline-block; }
+.page-loader.is-stalled .page-loader-spinner { border-top-color: #ff8b80; border-right-color: #ff8b80; }
+@media (prefers-reduced-motion: reduce) { .page-loader-spinner { animation-duration: 1.6s; } }
+@media (max-width: 480px) { .page-loader-card { padding: 26px 20px; border-radius: 18px; } }

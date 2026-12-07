@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title') - TajTrainer</title>
+    <title>@yield('title') - SawtulTajweed</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Reem+Kufi+Fun:wght@400;500;600;700&family=Amiri:wght@400;700&family=El+Messiri:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -209,8 +209,11 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/page-loader.css') }}?v=1">
+    <script src="{{ asset('js/page-loader.js') }}?v=1" defer></script>
 </head>
 <body>
+    @include('partials.page-loader')
     <div class="modal-container">
         <div class="logo-section">
             <a href="{{ url('/') }}" class="logo">

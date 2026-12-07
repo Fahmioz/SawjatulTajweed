@@ -1,7 +1,7 @@
-# OpenAI Setup Guide for TajTrainer V2
+# OpenAI Setup Guide for SawtulTajweed
 
 ## Overview
-TajTrainer V2 uses OpenAI's GPT-3.5 Turbo to generate intelligent, personalized feedback for Tajweed recitation practice. This provides students with specific, actionable guidance based on their performance.
+SawtulTajweed uses OpenAI's GPT-3.5 Turbo to generate intelligent, personalized feedback for Tajweed recitation practice. This provides students with specific, actionable guidance based on their performance.
 
 ## Prerequisites
 - OpenAI account
@@ -15,14 +15,14 @@ TajTrainer V2 uses OpenAI's GPT-3.5 Turbo to generate intelligent, personalized 
 2. Create an account or sign in
 3. Navigate to **API Keys** section: [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys)
 4. Click **"Create new secret key"**
-5. Give it a name (e.g., "TajTrainer Production")
+5. Give it a name (e.g., "SawtulTajweed Production")
 6. **Copy the API key immediately** (you won't be able to see it again!)
    - Format: `sk-proj-...` or `sk-...`
 
 ### 2. Add API Key to Laravel
 
 #### Local Development (.env file)
-1. Open `c:\laragon\www\tajtrainerV2\.env`
+1. Open `c:\laragon\www\SawtulTajweed\.env`
 2. Add this line:
 ```env
 OPENAI_API_KEY=sk-proj-YOUR_ACTUAL_API_KEY_HERE
@@ -77,7 +77,7 @@ $output = shell_exec($command);
 Test the analyzer with OpenAI enabled:
 
 ```powershell
-cd c:\laragon\www\tajtrainerV2\python
+cd c:\laragon\www\SawtulTajweed\python
 
 $env:OPENAI_API_KEY = "sk-proj-YOUR_KEY_HERE"
 

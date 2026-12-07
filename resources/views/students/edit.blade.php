@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
 
 @section('title', 'Edit Profile')
 @section('user-role', 'Student • Edit Profile')
@@ -8,6 +8,7 @@
 @endsection
 
 @section('content')
+@if(Auth::user()->role_id != 2)
 <style>
     .profile-edit-container {
         max-width: 1100px;
@@ -331,6 +332,8 @@
     }
 </style>
 
+
+@endif
 <div class="profile-edit-container">
 
     @if($errors->any())

@@ -3,7 +3,7 @@
     $isStudent = $currentUser->role_id == 2;
 @endphp
 
-@extends('layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
 
 @section('title', $material->title)
 @section('user-role', ($isStudent ? 'Student' : 'Teacher') . ' • Material Details')
@@ -17,6 +17,7 @@
 @endsection
 
 @section('content')
+@if(Auth::user()->role_id != 2)
 <style>
     .material-container {
         display: grid;
@@ -164,6 +165,8 @@
     }
 </style>
 
+
+@endif
 <div style="background: linear-gradient(135deg, #0a5c36, #1abc9c); border: 3px solid #2a2a2a; border-radius: 15px; padding: 25px; margin-bottom: 30px; color: white; display: flex; align-items: center; justify-content: space-between;">
     <div>
         <h1 style="margin: 0; font-family: 'El Messiri', sans-serif; font-size: 2.2rem; font-weight: 700; color: white;">

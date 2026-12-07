@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.student')
 
 @section('title', 'Quran Practice')
 @section('user-role', 'Student • Practice Mode')
@@ -430,12 +430,46 @@
 <div class="practice-container">
     <!-- Header -->
     <div class="practice-header">
-        <h1>🕌 Quran Practice</h1>
+        <h1>Quran Practice</h1>
         <p>Practice your Quranic recitation with real-time AI feedback</p>
     </div>
 
     <!-- Practice Grid -->
     <div class="practice-grid">
+        <!-- Practice Verse Card (full row) -->
+        <div class="card practice-verse-card practice-verse-wide">
+            <h3><i class="fas fa-book-quran"></i> Practice Verse</h3>
+
+            <div class="arabic-size-control">
+                <label for="practiceArabicSize">Arabic Text Size</label>
+                <input type="range" id="practiceArabicSize" min="2.2" max="4.6" step="0.1" value="3.2" aria-label="Adjust Arabic text size">
+                <span class="arabic-size-value" id="practiceArabicSizeValue">3.2rem</span>
+            </div>
+            
+            <div class="verse-arabic" id="ayahArabic">
+                <div class="loading">Loading verse...</div>
+            </div>
+
+            <div class="verse-info">
+                <div class="verse-info-item">
+                    <div class="verse-info-label">Surah</div>
+                    <div class="verse-info-value" id="surahInfo">---</div>
+                </div>
+                <div class="verse-info-item">
+                    <div class="verse-info-label">Ayah</div>
+                    <div class="verse-info-value" id="ayahInfo">---</div>
+                </div>
+            </div>
+
+            <div class="control-buttons">
+                <button class="btn btn-primary" onclick="loadNewVerse()">
+                    <i class="fas fa-sync-alt"></i> New Verse
+                </button>
+            </div>
+        </div>
+
+                <!-- Recitation + Reference remain available directly beneath this card. -->
+
         <!-- Reference Column (leftmost, always visible) -->
         <div class="card reference-card">
             <h3><i class="fas fa-headphones"></i> Reference</h3>
@@ -485,38 +519,6 @@
             </div>
         </div>
 
-        <!-- Verse Card -->
-        <div class="card">
-            <h3><i class="fas fa-book-quran"></i> Practice Verse</h3>
-
-            <div class="arabic-size-control">
-                <label for="practiceArabicSize">Arabic Text Size</label>
-                <input type="range" id="practiceArabicSize" min="2.2" max="4.6" step="0.1" value="3.2" aria-label="Adjust Arabic text size">
-                <span class="arabic-size-value" id="practiceArabicSizeValue">3.2rem</span>
-            </div>
-            
-            <div class="verse-arabic" id="ayahArabic">
-                <div class="loading">Loading verse...</div>
-            </div>
-
-            <div class="verse-info">
-                <div class="verse-info-item">
-                    <div class="verse-info-label">Surah</div>
-                    <div class="verse-info-value" id="surahInfo">---</div>
-                </div>
-                <div class="verse-info-item">
-                    <div class="verse-info-label">Ayah</div>
-                    <div class="verse-info-value" id="ayahInfo">---</div>
-                </div>
-            </div>
-
-            <div class="control-buttons">
-                <button class="btn btn-primary" onclick="loadNewVerse()">
-                    <i class="fas fa-sync-alt"></i> New Verse
-                </button>
-            </div>
-        </div>
-
         <!-- Recording Card -->
         <div class="card">
             <h3><i class="fas fa-microphone"></i> Record Your Recitation</h3>
@@ -546,21 +548,34 @@
                 </div>
             </div>
 
-            <!-- Detailed Breakdown (in 2nd column) -->
-            <div id="detailedBreakdown" style="display: none; margin-top: 25px;">
-                <!-- Breakdown will be displayed here -->
+            <div class="check-result-row" id="checkResultRow" hidden>
+                <button type="button" id="checkResultBtn" class="btn btn-secondary check-result-btn" onclick="openAnalysisModal()">
+                    <i class="fas fa-chart-column"></i> Check result
+                </button>
             </div>
         </div>
+        
+</div>
 
-        <!-- Analysis Results Card (3rd Column) -->
-        <div class="card">
-            <h3><i class="fas fa-chart-line"></i> Tajweed Analysis Results</h3>
-            <div id="analysisResults" style="min-height: 300px; display: flex; align-items: center; justify-content: center; color: #999; font-size: 1.25rem;">
-                <div style="text-align: center;">
-                    <i class="fas fa-brain" style="font-size: 3rem; margin-bottom: 15px; opacity: 0.3;"></i>
-                    <p>Analysis results will appear here after recording</p>
-                </div>
+
+<div class="analysis-modal" id="analysisModal" hidden>
+    <div class="analysis-modal-panel" role="dialog" aria-modal="true" aria-labelledby="analysisModalTitle">
+        <div class="analysis-modal-header">
+            <div>
+                <span class="student-page-eyebrow">TAJWEED ANALYSIS</span>
+                <h2 id="analysisModalTitle">Your recitation results</h2>
+                <p>Review your transcription, accuracy, strengths and next practice steps.</p>
             </div>
+            <button type="button" class="analysis-modal-close" onclick="closeAnalysisModal()" aria-label="Close results">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="analysis-modal-body">
+            <div id="detailedBreakdown" class="analysis-breakdown"></div>
+            <div id="analysisResults" class="analysis-results"></div>
+        </div>
+        <div class="analysis-modal-footer">
+            <button type="button" class="btn btn-primary" onclick="closeAnalysisModal()">Close results</button>
         </div>
     </div>
 </div>
@@ -784,14 +799,25 @@
 
     function deleteRecording() {
         console.log('deleteRecording() called');
-        document.getElementById('audioPlayback').style.display = 'none';
-        document.getElementById('detailedBreakdown').style.display = 'none';
-        
-        // Reset analysis results to placeholder
+        var audioPlayback = document.getElementById('audioPlayback');
+        if (audioPlayback) audioPlayback.style.display = 'none';
+        var audioPlayer = document.getElementById('audioPlayer');
+        if (audioPlayer && audioPlayer.src) {
+            if (audioPlayer.src.indexOf('blob:') === 0) URL.revokeObjectURL(audioPlayer.src);
+            audioPlayer.removeAttribute('src');
+            audioPlayer.load();
+        }
+
+        closeAnalysisModal();
+        var checkResultRow = document.getElementById('checkResultRow');
+        if (checkResultRow) checkResultRow.hidden = true;
+        var checkResultBtn = document.getElementById('checkResultBtn');
+        if (checkResultBtn) checkResultBtn.hidden = true;
         var resultsDiv = document.getElementById('analysisResults');
-        resultsDiv.innerHTML = '<div style="text-align: center;"><i class="fas fa-brain" style="font-size: 3rem; margin-bottom: 15px; opacity: 0.3;"></i><p>Analysis results will appear here after recording</p></div>';
-        resultsDiv.style.display = 'flex';
-        
+        if (resultsDiv) resultsDiv.innerHTML = '';
+        var breakdownDiv = document.getElementById('detailedBreakdown');
+        if (breakdownDiv) breakdownDiv.innerHTML = '';
+
         document.getElementById('recordingTimer').textContent = '00:00';
         document.getElementById('recordingStatus').textContent = 'Ready to record';
         recordedBlob = null;
@@ -800,12 +826,31 @@
 
     window.deleteRecording = deleteRecording;
 
+    function showAnalysisError(message) {
+        var resultsDiv = document.getElementById('analysisResults');
+        if (resultsDiv) {
+            resultsDiv.innerHTML = '<div class="empty-state"><i class="fas fa-exclamation-triangle empty-state-icon"></i><h3>Analysis failed</h3><p></p></div>';
+            resultsDiv.querySelector('p').textContent = message || 'Please try again.';
+        }
+        var breakdownDiv = document.getElementById('detailedBreakdown');
+        if (breakdownDiv) breakdownDiv.innerHTML = '';
+        var status = document.getElementById('recordingStatus');
+        if (status) status.textContent = 'Analysis failed. Please try again.';
+        openAnalysisModal();
+    }
+
     function analyzeRecording() {
         console.log('=== ANALYSIS STARTED ===');
         console.log('analyzeRecording() called');
         
         if (!recordedBlob) {
-            alert('No recording to analyze');
+            var emptyMessage = 'No recording to analyze. Record your recitation first, then press Analyze with AI.';
+            var status = document.getElementById('recordingStatus');
+            if (status) status.textContent = emptyMessage;
+            var results = document.getElementById('analysisResults');
+            if (results) results.innerHTML = '<div class="empty-state"><p></p></div>';
+            if (results && results.querySelector('p')) results.querySelector('p').textContent = emptyMessage;
+            alert(emptyMessage);
             return;
         }
         
@@ -862,6 +907,7 @@
                 displayAnalysisResults(result.analysis);
             } else {
                 console.error('✗ Analysis failed:', result.message);
+                showAnalysisError(result.message || 'Unknown error');
                 alert('Analysis failed: ' + (result.message || 'Unknown error'));
             }
         })
@@ -870,24 +916,69 @@
             console.error('Error:', error);
             console.error('Error message:', error.message);
             document.getElementById('analyzingOverlay').classList.remove('show');
+            showAnalysisError(error.message || 'Please try again.');
             alert('Analysis failed. Please try again.');
         });
     }
 
     window.analyzeRecording = analyzeRecording;
 
+    function escapeAnalysisHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function openAnalysisModal() {
+        var modal = document.getElementById('analysisModal');
+        if (!modal) return;
+        modal.hidden = false;
+        document.body.classList.add('analysis-modal-open');
+        var body = modal.querySelector('.analysis-modal-body');
+        if (body) body.scrollTop = 0;
+        var closeBtn = modal.querySelector('.analysis-modal-close');
+        if (closeBtn) closeBtn.focus();
+    }
+
+    function closeAnalysisModal() {
+        var modal = document.getElementById('analysisModal');
+        if (!modal) return;
+        modal.hidden = true;
+        document.body.classList.remove('analysis-modal-open');
+    }
+
+    window.openAnalysisModal = openAnalysisModal;
+    window.closeAnalysisModal = closeAnalysisModal;
+
+    document.addEventListener('keydown', function(event) {
+        var modal = document.getElementById('analysisModal');
+        if (event.key === 'Escape' && modal && !modal.hidden) closeAnalysisModal();
+    });
+
+    var analysisModalElement = document.getElementById('analysisModal');
+    if (analysisModalElement) {
+        analysisModalElement.addEventListener('click', function(event) {
+            if (event.target === analysisModalElement) closeAnalysisModal();
+        });
+    }
+
     function displayAnalysisResults(analysis) {
         console.log('=== DISPLAYING RESULTS ===');
         console.log('displayAnalysisResults() called with:', analysis);
-        
+
         var resultsDiv = document.getElementById('analysisResults');
         var breakdownDiv = document.getElementById('detailedBreakdown');
-        var accuracyScore = analysis.accuracy_score || (analysis.overall_score && analysis.overall_score.score) || 0;
-        
-        // Prioritize AI feedback over generic feedback
+        if (!resultsDiv) return;
+
+        var numericScore = Number(analysis.accuracy_score || (analysis.overall_score && analysis.overall_score.score) || 0);
+        var accuracyScore = Math.max(0, Math.min(100, Math.round(isFinite(numericScore) ? numericScore : 0)));
+
+        // Prioritize AI feedback over generic acoustic feedback.
         var feedback = 'Analysis complete';
         var aiFeedback = null;
-        
         if (analysis.python_analysis && analysis.python_analysis.ai_feedback) {
             aiFeedback = analysis.python_analysis.ai_feedback;
             feedback = aiFeedback.summary || feedback;
@@ -896,101 +987,78 @@
         } else if (analysis.overall_score && analysis.overall_score.feedback) {
             feedback = analysis.overall_score.feedback;
         }
-        
-        // Build detailed breakdown HTML for 2nd column
+
+        // Full transcription + breakdown, rendered inside the popup only.
         var breakdownHtml = '';
-        
-        // Add transcribed text to breakdown column (at the top)
         if (analysis.python_analysis && analysis.python_analysis.whisper_transcription) {
-            var transcription = analysis.python_analysis.whisper_transcription;
-            transcription = transcription.replace(/<\|[^|]+\|>/g, '').trim();
+            var transcription = String(analysis.python_analysis.whisper_transcription)
+                .replace(/<\|[^|]+\|>/g, '')
+                .replace(/<[^>]*>/g, '')
+                .trim();
             if (transcription) {
-                breakdownHtml += '<div style="background: rgba(212, 175, 55, 0.1); padding: 20px; border-radius: 10px; margin-bottom: 20px; direction: rtl; border: 2px solid rgba(212, 175, 55, 0.3);">';
-                breakdownHtml += '<h5 style="color: #d4af37; margin-bottom: 12px; font-size: 1.2rem; font-weight: 700;"><i class="fas fa-microphone"></i> Your Recitation (Transcribed):</h5>';
-                breakdownHtml += '<p style="font-size: calc(var(--practice-arabic-size, 3.2rem) * 0.75); color: #000000; text-align: center; line-height: 1.8;">' + transcription + '</p>';
-                breakdownHtml += '</div>';
+                breakdownHtml += '<section class="analysis-section transcription-section">';
+                breakdownHtml += '<h3><i class="fas fa-microphone"></i> Recitation transcription</h3>';
+                breakdownHtml += '<p class="transcription-text" dir="rtl">' + escapeAnalysisHtml(transcription) + '</p>';
+                breakdownHtml += '</section>';
             }
         }
-        
+
         if (analysis.details) {
-            breakdownHtml += '<h4 style="color: var(--primary-green); margin-bottom: 15px; font-size: 1.3rem; font-weight: 700;"><i class="fas fa-list-check"></i> Detailed Breakdown</h4>';
-            breakdownHtml += '<div style="display: grid; grid-template-columns: 1fr; gap: 15px;">';
-            
+            breakdownHtml += '<section class="analysis-section"><h3><i class="fas fa-list-check"></i> Detailed breakdown</h3>';
+            breakdownHtml += '<div class="analysis-detail-grid">';
             for (var key in analysis.details) {
-                if (key === 'makharij') continue; // Makharij metric removed
-                var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(l){ return l.toUpperCase() });
-                var value = Math.round(analysis.details[key]);
-                breakdownHtml += '<div style="background: rgba(26, 188, 156, 0.1); padding: 20px; border-radius: 10px; text-align: center; border: 2px solid rgba(26, 188, 156, 0.2);">';
-                breakdownHtml += '<div style="font-size: 1.25rem; color: #666; margin-bottom: 8px; font-weight: 600;">' + label + '</div>';
-                breakdownHtml += '<div style="font-size: 2.5rem; font-weight: 700; color: var(--primary-green);">' + value + '%</div>';
+                if (key === 'makharij') continue;
+                var rawValue = Number(analysis.details[key] || 0);
+                var value = Math.round(isFinite(rawValue) ? rawValue : 0);
+                var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(l){ return l.toUpperCase(); });
+                breakdownHtml += '<div class="analysis-detail-card">';
+                breakdownHtml += '<span>' + escapeAnalysisHtml(label) + '</span>';
+                breakdownHtml += '<strong>' + value + '%</strong>';
                 breakdownHtml += '</div>';
             }
-            
-            breakdownHtml += '</div>';
+            breakdownHtml += '</div></section>';
         }
-        
-        breakdownDiv.innerHTML = breakdownHtml;
-        breakdownDiv.style.display = 'block';
-        
-        // Build AI analysis HTML for 3rd column
-        var html = '<div style="background: rgba(26, 188, 156, 0.05); padding: 25px; border-radius: 15px; border: 2px solid rgba(26, 188, 156, 0.2);">';
-        
-        // Overall Score
-        html += '<h4 style="color: var(--primary-green); margin-bottom: 20px; font-size: 1.4rem; font-weight: 700;">';
-        html += 'Your Accuracy Score';
-        html += '</h4>';
-        html += '<div style="font-size: 3.5rem; font-weight: 700; color: var(--primary-green); text-align: center; margin: 25px 0;">';
-        html += accuracyScore + '%';
-        html += '</div>';
-        html += '<p style="text-align: center; color: #333; font-size: 1.15rem; margin-bottom: 25px; line-height: 1.6;">';
-        html += feedback;
-        html += '</p>';
-        
-        // Display AI Feedback sections if available
+        if (breakdownDiv) breakdownDiv.innerHTML = breakdownHtml;
+
+        var html = '<section class="analysis-summary">';
+        html += '<div class="analysis-score"><strong>' + accuracyScore + '%</strong><span>Accuracy score</span></div>';
+        html += '<div class="analysis-summary-copy"><h3>Summary</h3><p>' + escapeAnalysisHtml(feedback) + '</p></div></section>';
+
         if (aiFeedback) {
-            // Strengths
             if (aiFeedback.strengths && aiFeedback.strengths.length > 0) {
-                html += '<div style="background: rgba(39, 174, 96, 0.1); padding: 20px; border-radius: 10px; margin: 15px 0;">';
-                html += '<h5 style="color: #27ae60; margin-bottom: 12px; font-size: 1.2rem; font-weight: 700;"><i class="fas fa-check-circle"></i> Strengths:</h5>';
-                html += '<ul style="margin: 0; padding-left: 25px; font-size: 1.05rem; line-height: 1.8;">';
+                html += '<section class="analysis-section"><h3><i class="fas fa-check-circle"></i> Strengths</h3><ul class="analysis-list">';
                 aiFeedback.strengths.forEach(function(strength) {
-                    html += '<li style="color: #333; margin: 5px 0;">' + strength + '</li>';
+                    html += '<li>' + escapeAnalysisHtml(strength) + '</li>';
                 });
-                html += '</ul></div>';
+                html += '</ul></section>';
             }
-            
-            // Improvements
+
             if (aiFeedback.improvements && aiFeedback.improvements.length > 0) {
-                html += '<div style="background: rgba(231, 76, 60, 0.1); padding: 20px; border-radius: 10px; margin: 15px 0;">';
-                html += '<h5 style="color: #e74c3c; margin-bottom: 12px; font-size: 1.2rem; font-weight: 700;"><i class="fas fa-exclamation-triangle"></i> Areas for Improvement:</h5>';
+                html += '<section class="analysis-section"><h3><i class="fas fa-exclamation-triangle"></i> Areas for improvement</h3><div class="improvement-list">';
                 aiFeedback.improvements.forEach(function(improvement) {
-                    html += '<div style="background: white; padding: 15px; border-radius: 8px; margin: 12px 0; border-left: 4px solid #e74c3c;">';
-                    html += '<strong style="color: #e74c3c; font-size: 1.05rem;">Issue:</strong> <span style="font-size: 1.05rem;">' + improvement.issue + '</span><br><br>';
-                    html += '<strong style="color: #3498db; font-size: 1.05rem;">Suggestion:</strong> <span style="font-size: 1.05rem;">' + improvement.suggestion + '</span>';
-                    html += '</div>';
+                    var issue = typeof improvement === 'string' ? improvement : (improvement.issue || improvement.problem || 'Review this point');
+                    var suggestion = typeof improvement === 'string' ? '' : (improvement.suggestion || improvement.recommendation || '');
+                    html += '<article class="improvement-card">';
+                    html += '<p><span class="improvement-label">Issue</span>' + escapeAnalysisHtml(issue) + '</p>';
+                    if (suggestion) html += '<p><span class="improvement-label suggestion">Suggestion</span>' + escapeAnalysisHtml(suggestion) + '</p>';
+                    html += '</article>';
                 });
-                html += '</div>';
+                html += '</div></section>';
             }
-            
-            // Next Steps
+
             if (aiFeedback.next_steps) {
-                html += '<div style="background: rgba(52, 152, 219, 0.1); padding: 20px; border-radius: 10px; margin: 15px 0;">';
-                html += '<h5 style="color: #3498db; margin-bottom: 12px; font-size: 1.2rem; font-weight: 700;"><i class="fas fa-forward"></i> Next Steps:</h5>';
-                html += '<p style="color: #333; margin: 0; font-size: 1.05rem; line-height: 1.7;">' + aiFeedback.next_steps + '</p>';
-                html += '</div>';
+                html += '<section class="analysis-section analysis-next"><h3><i class="fas fa-forward"></i> Next steps</h3>';
+                html += '<p>' + escapeAnalysisHtml(aiFeedback.next_steps) + '</p></section>';
             }
         }
-        
-        html += '</div>';
-        
+
         resultsDiv.innerHTML = html;
-        resultsDiv.style.display = 'block';
-        resultsDiv.style.minHeight = 'auto';
-        resultsDiv.style.alignItems = 'flex-start';
-        resultsDiv.style.justifyContent = 'flex-start';
-        
-        console.log('✓ Results displayed successfully');
-        console.log('=== ANALYSIS PRESENTATION COMPLETE ===');
+        var checkResultRow = document.getElementById('checkResultRow');
+        if (checkResultRow) checkResultRow.hidden = false;
+        var checkResultBtn = document.getElementById('checkResultBtn');
+        if (checkResultBtn) checkResultBtn.hidden = false;
+        openAnalysisModal();
+        console.log('✓ Results displayed in popup');
     }
 
     window.displayAnalysisResults = displayAnalysisResults;

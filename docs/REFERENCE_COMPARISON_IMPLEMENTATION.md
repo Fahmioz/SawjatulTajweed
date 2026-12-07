@@ -321,7 +321,7 @@ During live recording, show similarity score in real-time
 
 ### Test Reference Comparison
 ```bash
-cd c:\laragon\www\tajtrainerV2\python
+cd c:\laragon\www\SawtulTajweed\python
 python test_reference_comparison.py
 ```
 

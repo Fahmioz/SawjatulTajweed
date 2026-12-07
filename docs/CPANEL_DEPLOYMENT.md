@@ -1,4 +1,4 @@
-# cPanel Deployment Checklist for TajTrainer
+# cPanel Deployment Checklist for SawtulTajweed
 
 ## ✅ Pre-Deployment Verification
 
@@ -86,7 +86,7 @@ python3 check_dependencies.py
 **Expected Output:**
 ```
 ============================================================
-TajTrainer Python Dependencies Check
+SawtulTajweed Python Dependencies Check
 ============================================================
 ✓ numpy                v2.3.5           - numpy
 ✓ scipy                v1.16.3          - scipy

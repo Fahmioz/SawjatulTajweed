@@ -1,7 +1,7 @@
-# TajTrainer Python Analyzer Deployment Guide
+# SawtulTajweed Python Analyzer Deployment Guide
 
 ## Overview
-TajTrainer uses a Python-based audio analyzer that performs phonetic analysis on Quran recitation submissions. The analyzer uses Praat Parselmouth for formant analysis and FastDTW for reference audio comparison.
+SawtulTajweed uses a Python-based audio analyzer that performs phonetic analysis on Quran recitation submissions. The analyzer uses Praat Parselmouth for formant analysis and FastDTW for reference audio comparison.
 
 ## Prerequisites
 
@@ -57,7 +57,7 @@ This will:
 Expected output:
 ```
 ============================================================
-TajTrainer Python Dependencies Check
+SawtulTajweed Python Dependencies Check
 ============================================================
 
 Python Version: 3.10.12

@@ -90,7 +90,15 @@ class StudentController extends Controller
     {
         try {
             $materials = \App\Models\Material::orderBy('created_at', 'desc')->paginate(12);
-            return view('materials.index', compact('materials'));
+            $baseQuery = \App\Models\Material::query();
+            $categoryCounts = [
+                'all' => (clone $baseQuery)->count(),
+                'Madd Rules' => (clone $baseQuery)->where('category', 'Madd Rules')->count(),
+                'Idgham Billa Ghunnah' => (clone $baseQuery)->where('category', 'Idgham Billa Ghunnah')->count(),
+                'Idgham Bi Ghunnah' => (clone $baseQuery)->where('category', 'Idgham Bi Ghunnah')->count(),
+                'Others' => (clone $baseQuery)->where('category', 'Others')->count(),
+            ];
+            return view('materials.index', compact('materials', 'categoryCounts'));
         } catch (\Exception $e) {
             \Log::error('Error loading materials: ' . $e->getMessage());
             return redirect()->route('home')
@@ -768,6 +776,14 @@ class StudentController extends Controller
                 } else {
                     \Log::warning('OpenAI API key not configured - AI feedback will be unavailable');
                 }
+                $openaiBaseUrl = config('services.openai.base_url');
+                if ($openaiBaseUrl) {
+                    $processEnv['OPENAI_BASE_URL'] = $openaiBaseUrl;
+                }
+                $openaiModel = config('services.openai.model');
+                if ($openaiModel) {
+                    $processEnv['OPENAI_MODEL'] = $openaiModel;
+                }
                 
                 $command = sprintf(
                     '%s %s %s %s',
@@ -859,7 +875,10 @@ class StudentController extends Controller
                 $noonSakinScore = $analysisResult['noon_sakin_analysis']['percentage'] ?? 0;
                 
                 // If overall score is 0, try calculating from individual scores
-                if ($overallScore == 0 && ($maddScore > 0 || $noonSakinScore > 0)) {
+                // A genuine zero from speech recognition must stay zero; only use the
+                // acoustic fallback when no transcription was available at all.
+                $recitationBased = (bool) ($analysisResult['overall_score']['transcription_based'] ?? false);
+                if (!$recitationBased && $overallScore == 0 && ($maddScore > 0 || $noonSakinScore > 0)) {
                     $overallScore = round(($maddScore + $noonSakinScore) / 2);
                 }
                 

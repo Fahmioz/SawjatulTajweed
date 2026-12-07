@@ -3,7 +3,7 @@
     $isStudent = $currentUser->role_id == 2;
 @endphp
 
-@extends('layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
 
 @section('title', 'Learning Materials')
 @section('user-role', $isStudent ? 'Student • Learning Resources' : 'Teacher • Materials Management')
@@ -17,6 +17,10 @@
 @endsection
 
 @section('content')
+@if($isStudent)
+    @include('materials.student-index')
+@else
+    @if(Auth::user()->role_id != 2)
 <style>
     /* Welcome Banner */
     .welcome-banner {
@@ -216,7 +220,9 @@
     }
 </style>
 
-    <!-- Welcome Banner -->
+    
+@endif
+<!-- Welcome Banner -->
     <div class="welcome-banner">
         <div class="welcome-content" style="width: 100%;">
             <div>
@@ -272,25 +278,25 @@
                class="filter-btn {{ !request('category') && !request('owned') ? 'active' : '' }}">
                 <span class="category-icon"><i class="fas fa-th-large"></i></span>
                 <span>All Materials</span>
-                <span class="filter-badge">{{ $categoryCounts['all'] }}</span>
+                <span class="filter-badge">{{ $categoryCounts['all'] ?? 0 }}</span>
             </a>
             <a href="{{ route('materials.index', array_filter(['category' => 'Madd Rules', 'search' => request('search'), 'owned' => request('owned')])) }}" 
                class="filter-btn {{ request('category') == 'Madd Rules' ? 'active' : '' }}">
                 <span class="category-icon"><i class="fas fa-circle"></i></span>
                 <span>Madd Rules</span>
-                <span class="filter-badge">{{ $categoryCounts['Madd Rules'] }}</span>
+                <span class="filter-badge">{{ $categoryCounts['Madd Rules'] ?? 0 }}</span>
             </a>
             <a href="{{ route('materials.index', array_filter(['category' => 'Idgham Billa Ghunnah', 'search' => request('search'), 'owned' => request('owned')])) }}" 
                class="filter-btn {{ request('category') == 'Idgham Billa Ghunnah' ? 'active' : '' }}">
                 <span class="category-icon"><i class="fas fa-wave-square"></i></span>
                 <span>Idgham Billa Ghunnah</span>
-                <span class="filter-badge">{{ $categoryCounts['Idgham Billa Ghunnah'] }}</span>
+                <span class="filter-badge">{{ $categoryCounts['Idgham Billa Ghunnah'] ?? 0 }}</span>
             </a>
             <a href="{{ route('materials.index', array_filter(['category' => 'Idgham Bi Ghunnah', 'search' => request('search'), 'owned' => request('owned')])) }}" 
                class="filter-btn {{ request('category') == 'Idgham Bi Ghunnah' ? 'active' : '' }}">
                 <span class="category-icon"><i class="fas fa-water"></i></span>
                 <span>Idgham Bi Ghunnah</span>
-                <span class="filter-badge">{{ $categoryCounts['Idgham Bi Ghunnah'] }}</span>
+                <span class="filter-badge">{{ $categoryCounts['Idgham Bi Ghunnah'] ?? 0 }}</span>
             </a>
             <a href="{{ route('materials.index', array_filter(['category' => 'Others', 'search' => request('search'), 'owned' => request('owned')])) }}" 
                class="filter-btn {{ request('category') == 'Others' ? 'active' : '' }}">
@@ -485,6 +491,8 @@
             @endif
         </div>
     @endif
+@endif
+
 @endsection
 
 @section('extra-scripts')

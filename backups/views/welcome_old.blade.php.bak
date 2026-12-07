@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
-        <title>TajTrainer | Master Quranic Tajweed</title>
+        <title>SawtulTajweed | Master Quranic Tajweed</title>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -501,7 +501,7 @@
             <header>
                 <div class="logo">
                     <div class="logo-icon">☪</div>
-                    <span>TajTrainer</span>
+                    <span>SawtulTajweed</span>
                 </div>
                 
                 @if (Route::has('login'))
@@ -535,7 +535,7 @@
             
             <!-- Hero Section -->
             <section class="hero">
-                <h1>TajTrainer</h1>
+                <h1>SawtulTajweed</h1>
                 <div class="arabic-text">Ai Web-Based Tajweed Detection Error and Learning</div>
                 <p>
                     Your comprehensive Islamic learning platform. Master the Quran with Tajweed, 
@@ -626,7 +626,7 @@
         <!-- Footer -->
         <footer>
             <div class="container">
-                <p>© {{ date('Y') }} TajTrainer. All rights reserved.</p>
+                <p>© {{ date('Y') }} SawtulTajweed. All rights reserved.</p>
             </div>
         </footer>
     </body>

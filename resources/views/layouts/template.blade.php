@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>@yield('title', 'Dashboard') - TajTrainer</title>
+        <title>@yield('title', 'Dashboard') - SawtulTajweed</title>
 
         <!-- Fonts -->
         <link rel="stylesheet" href="{{ asset('css/redesign.css') }}">
@@ -97,7 +97,7 @@
             }
             
             .page-transition-text::before {
-                content: 'TajTrainer';
+                content: 'SawtulTajweed';
                 position: absolute;
                 left: 0;
                 top: 0;
@@ -901,8 +901,11 @@
                 // Navigation is now handled by floating nav for students
             });
         </script>
-    </head>
+        <link rel="stylesheet" href="{{ asset('css/page-loader.css') }}?v=1">
+    <script src="{{ asset('js/page-loader.js') }}?v=1" defer></script>
+</head>
     <body>
+    @include('partials.page-loader')
         <!-- Islamic Pattern Background -->
         <div class="islamic-pattern"></div>
         
@@ -915,7 +918,7 @@
         <!-- Page Transition Overlay -->
         <div class="page-transition-overlay">
             <div class="page-transition-content">
-                <div class="page-transition-text">TajTrainer</div>
+                <div class="page-transition-text">SawtulTajweed</div>
                 <div class="page-transition-spinner"></div>
             </div>
         </div>

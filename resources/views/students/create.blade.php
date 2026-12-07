@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
 
 @section('title', 'Create Student Profile')
 @section('user-role', 'Admin • Create Student')

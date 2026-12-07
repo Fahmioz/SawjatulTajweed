@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
 
 @section('title', 'My Profile')
 @section('user-role', 'Student • Profile')
@@ -8,6 +8,7 @@
 @endsection
 
 @section('content')
+@if(Auth::user()->role_id != 2)
 <style>
     /* High Contrast Card Styles */
     .profile-banner {
@@ -347,6 +348,8 @@
     }
 </style>
 
+
+@endif
 <!-- Profile Banner -->
 <section class="profile-banner">
     <div class="profile-header">

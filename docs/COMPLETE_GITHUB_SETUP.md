@@ -1,4 +1,4 @@
-# Complete GitHub Setup for TajTrainer V2
+# Complete GitHub Setup for SawtulTajweed
 ## Step-by-Step Instructions from Start to Finish
 
 ---
@@ -9,7 +9,7 @@ Before starting, verify:
 - [x] Git is installed (you already checked: `git --version`)
 - [x] You have a GitHub account
 - [x] deploy.php is configured with your paths
-- [x] You're in the project directory: `C:\laragon\www\tajtrainerV2`
+- [x] You're in the project directory: `C:\laragon\www\SawtulTajweed`
 
 ---
 
@@ -43,8 +43,8 @@ user.email=your.email@example.com
 2. Log into your GitHub account
 
 ### Step 2: Fill in Repository Details
-- **Repository name:** `tajtrainer-v2`
-- **Description:** `TajTrainer V2 - Quran Tajweed Learning Platform with AI Analysis`
+- **Repository name:** `SawtulTajweed`
+- **Description:** `SawtulTajweed - Quran Tajweed Learning Platform with AI Analysis`
 - **Privacy:** Choose **Private** (recommended) or Public
 - **Important:** DO NOT check these boxes:
   - ❌ Add a README file
@@ -59,7 +59,7 @@ Click the green **"Create repository"** button
 ### Step 4: Copy Your Repository URL
 GitHub will show you a page with setup instructions. Copy the URL that looks like:
 ```
-https://github.com/yourusername/tajtrainer-v2.git
+https://github.com/yourusername/SawtulTajweed.git
 ```
 
 **Keep this URL handy!** You'll need it in the next step.
@@ -74,7 +74,7 @@ Run these commands in PowerShell (one at a time):
 # 1. Initialize Git repository
 git init
 ```
-**Expected output:** `Initialized empty Git repository in C:/laragon/www/tajtrainerV2/.git/`
+**Expected output:** `Initialized empty Git repository in C:/laragon/www/SawtulTajweed/.git/`
 
 ```powershell
 # 2. Add all files to staging
@@ -90,11 +90,11 @@ git status
 
 ```powershell
 # 4. Make your first commit
-git commit -m "Initial commit - TajTrainer V2"
+git commit -m "Initial commit - SawtulTajweed"
 ```
 **Expected output:** 
 ```
-[main (root-commit) abc1234] Initial commit - TajTrainer V2
+[main (root-commit) abc1234] Initial commit - SawtulTajweed
 XXX files changed, YYYY insertions(+)
 ```
 
@@ -107,7 +107,7 @@ git branch -M main
 ```powershell
 # 6. Add your GitHub repository as remote
 # REPLACE 'yourusername' with your actual GitHub username!
-git remote add origin https://github.com/yourusername/tajtrainer-v2.git
+git remote add origin https://github.com/yourusername/SawtulTajweed.git
 ```
 **Expected output:** Nothing
 
@@ -117,8 +117,8 @@ git remote -v
 ```
 **Expected output:**
 ```
-origin  https://github.com/yourusername/tajtrainer-v2.git (fetch)
-origin  https://github.com/yourusername/tajtrainer-v2.git (push)
+origin  https://github.com/yourusername/SawtulTajweed.git (fetch)
+origin  https://github.com/yourusername/SawtulTajweed.git (push)
 ```
 
 ```powershell
@@ -137,12 +137,12 @@ git push -u origin main
 Enumerating objects: XXX, done.
 Counting objects: 100% (XXX/XXX), done.
 Writing objects: 100% (XXX/XXX), done.
-To https://github.com/yourusername/tajtrainer-v2.git
+To https://github.com/yourusername/SawtulTajweed.git
  * [new branch]      main -> main
 ```
 
 ### ✅ Verify on GitHub
-1. Go to: `https://github.com/yourusername/tajtrainer-v2`
+1. Go to: `https://github.com/yourusername/SawtulTajweed`
 2. You should see all your files!
 
 ---
@@ -154,7 +154,7 @@ If Git asks for password:
 1. Go to: https://github.com/settings/tokens
 2. Click **"Generate new token"** → **"Generate new token (classic)"**
 3. Fill in:
-   - **Note:** `TajTrainer Deployment`
+   - **Note:** `SawtulTajweed Deployment`
    - **Expiration:** 90 days (or No expiration)
    - **Scopes:** Check `repo` (all sub-items)
 4. Click **"Generate token"**
@@ -205,7 +205,7 @@ https://tajtrainer.tajweedflow.com/deploy.php?token=KVgdeJcmqv49sSuhnLHxjQ8GpNrP
 ## 🔗 PART 5: Set Up GitHub Webhook (Auto-Deploy)
 
 ### Step 1: Go to Repository Settings
-1. Visit: `https://github.com/LxgenD30/TajTrainer`
+1. Visit: `https://github.com/LxgenD30/SawtulTajweed`
 2. Click **"Settings"** tab (top right)
 3. Click **"Webhooks"** (left sidebar)
 4. Click **"Add webhook"** button
@@ -259,7 +259,7 @@ git push origin main
 ```
 
 ### Test 2: Check Webhook Delivery
-1. Go to: `https://github.com/LxgenD30/TajTrainer/settings/hooks`
+1. Go to: `https://github.com/LxgenD30/SawtulTajweed/settings/hooks`
 2. Click on your webhook
 3. Scroll to **"Recent Deliveries"**
 4. Click on the top delivery
@@ -311,7 +311,7 @@ From now on, to update your live site:
 
 ```powershell
 # 1. Make changes to your code in Laragon
-# 2. Test locally at http://localhost/tajtrainerV2
+# 2. Test locally at http://localhost/SawtulTajweed
 
 # 3. When ready to deploy, run these 3 commands:
 git add .
@@ -335,7 +335,7 @@ https://tajtrainer.tajweedflow.com/deployment.log
 
 ### Check GitHub Webhook History:
 ```
-https://github.com/yourusername/tajtrainer-v2/settings/hooks
+https://github.com/yourusername/SawtulTajweed/settings/hooks
 ```
 
 ### Manual Deployment (If Needed):
@@ -417,7 +417,7 @@ chmod -R 755 /home/tajweedf/tajtrainer/bootstrap/cache
 ### Problem: Git says "fatal: not a git repository"
 **Solution:** You're in the wrong folder
 ```powershell
-cd C:\laragon\www\tajtrainerV2
+cd C:\laragon\www\SawtulTajweed
 ```
 
 ### Problem: Files not syncing to repository folder
@@ -449,7 +449,7 @@ cd C:\laragon\www\tajtrainerV2
 - **Website:** https://tajtrainer.tajweedflow.com
 - **Deploy Script:** https://tajtrainer.tajweedflow.com/deploy.php?token=KVgdeJcmqv49sSuhnLHxjQ8GpNrP0ltR
 - **Deploy Log:** https://tajtrainer.tajweedflow.com/deployment.log
-- **GitHub Repo:** https://github.com/LxgenD30/TajTrainer
+- **GitHub Repo:** https://github.com/LxgenD30/SawtulTajweed
 
 ### Your Paths:
 - **Public Folder:** `/home/tajweedf/tajtrainer.com`

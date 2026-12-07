@@ -5,7 +5,7 @@
 @section('modal-content')
 <h2 style="text-align: center; margin-bottom: 18px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Set New Password</h2>
 
-<p style="text-align: center; margin-bottom: 20px; color: #555; font-family: 'El Messiri', sans-serif;">Create a new password for your TajTrainer account.</p>
+<p style="text-align: center; margin-bottom: 20px; color: #555; font-family: 'El Messiri', sans-serif;">Create a new password for your SawtulTajweed account.</p>
 
 <form method="POST" action="{{ route('password.update') }}">
     @csrf

@@ -1,7 +1,7 @@
 # Tajweed Audio Analysis System
 
 ## Overview
-TajTrainer's audio analysis system uses professional phonetic analysis powered by **Praat Parselmouth** for formant extraction and **FastDTW** for reference audio comparison. This approach provides accurate Tajweed rule detection by analyzing the acoustic properties of recitation.
+SawtulTajweed's audio analysis system uses professional phonetic analysis powered by **Praat Parselmouth** for formant extraction and **FastDTW** for reference audio comparison. This approach provides accurate Tajweed rule detection by analyzing the acoustic properties of recitation.
 
 ## Version 2.0 - Phonetic Analysis
 
@@ -49,7 +49,7 @@ python check_dependencies.py
 Expected output:
 ```
 ============================================================
-TajTrainer Python Dependencies Check
+SawtulTajweed Python Dependencies Check
 ============================================================
 ✓ numpy                v1.24.3         - numpy
 ✓ scipy                v1.11.2         - scipy

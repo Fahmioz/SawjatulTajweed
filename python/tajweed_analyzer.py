@@ -302,6 +302,11 @@ class TajweedAnalyzer:
                 skip_special_tokens=True
             )[0].strip()
 
+            # Some Whisper/transformers versions emit decoder prompt tokens as
+            # literal text (e.g. <|ar|><|transcribe|><|notimestamps|>). Strip
+            # them so they never pollute scoring, display or AI feedback.
+            transcription = re.sub(r'<\|[^|>]*\|>', '', transcription).strip()
+
             # Muqatta'at-heavy verses benefit from lexical canonicalization.
             if transcription and self.has_muqattaat:
                 transcription = self.normalize_muqattaat_text(transcription)
@@ -365,9 +370,19 @@ class TajweedAnalyzer:
                 }), file=sys.stderr)
                 return None
 
+            # Gemini's OpenAI-compatible endpoint has no audio transcription API.
+            # Local Whisper is the primary transcriber; skip this fallback when a
+            # custom base URL is configured.
+            if os.environ.get('OPENAI_BASE_URL'):
+                print(json.dumps({
+                    "status": "openai_transcription_skipped",
+                    "reason": "Custom OpenAI-compatible base URL does not support audio transcription"
+                }), file=sys.stderr)
+                return None
+
             from openai import OpenAI
 
-            client = OpenAI(api_key=api_key)
+            client = OpenAI(api_key=api_key, base_url=os.environ.get('OPENAI_BASE_URL') or None)
             audio_file = self.converted_audio_path if self.converted_audio_path else self.audio_path
 
             with open(audio_file, 'rb') as f:
@@ -457,7 +472,13 @@ class TajweedAnalyzer:
         return ' '.join(rebuilt)
 
     def detect_muqattaat_in_expected_text(self):
-        """Detect whether expected text contains Muqatta'at patterns."""
+        """Detect genuine opening letters (Muqatta'at) at the start of a surah.
+
+        A normal word such as أَلَمْ in Ash-Sharh becomes "الم" once hamza is
+        flattened and vowels are removed. That must NOT be confused with the
+        opening letters الٓمٓ of Al-Baqarah. Genuine opening letters start with
+        a bare alif (not أ/إ/آ) and carry their own dagger-alef marks.
+        """
         if not self.expected_text:
             return False
 
@@ -468,19 +489,28 @@ class TajweedAnalyzer:
         probe = probe.replace('۝', ' ')
         probe = re.sub(r'[\u064B-\u065F\u0670\u06D6-\u06ED]', '', probe)
         probe = probe.replace('ـ', '')
-        probe = probe.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
         probe = re.sub(r'[^\u0600-\u06FF\s]', ' ', probe)
         probe = re.sub(r'\s+', ' ', probe).strip()
 
-        if not probe:
+        tokens = probe.split()
+        if not tokens:
             return False
 
-        tokens = probe.split()
-        if any(token in MUQATTAAT_SEQUENCES for token in tokens):
-            return True
+        # A Bismillah prefix may precede the opening letters.
+        bismillah = ('بسم', 'الله', 'الرحمن', 'الرحيم')
+        start = 0
+        while start < len(tokens) and tokens[start] in bismillah:
+            start += 1
 
-        compact = ''.join(tokens)
-        return any(sequence in compact for sequence in MUQATTAAT_SEQUENCES)
+        for token in tokens[start:start + 2]:
+            # Skip ordinary words beginning with a hamza (ألم, إلم, آلم, ...).
+            if token[:1] in ('أ', 'إ', 'آ', 'ٱ'):
+                continue
+            core = token.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
+            if core in MUQATTAAT_SEQUENCES:
+                return True
+
+        return False
 
     def expand_compact_muqattaat_token(self, token):
         """Expand compact Muqatta'at forms such as الم or كهيعص into letter names."""
@@ -530,6 +560,10 @@ class TajweedAnalyzer:
         text = html.unescape(str(text))
         text = re.sub(r'[\u064B-\u065F\u0670\u06D6-\u06ED]', '', text)
         text = text.replace('ـ', '')
+        # Remember hamza-initial words before flattening them to alif, so a
+        # normal word like أَلَمْ is never expanded into "الف لام ميم".
+        raw_tokens = text.split()
+        had_hamza = [t[:1] in ('أ', 'إ', 'آ', 'ٱ') for t in raw_tokens]
         text = text.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
         text = re.sub(r'[^\u0600-\u06FF\s]', ' ', text)
         text = re.sub(r'\s+', ' ', text).strip()
@@ -543,6 +577,11 @@ class TajweedAnalyzer:
 
         while idx < len(tokens):
             token = tokens[idx]
+
+            if idx < len(had_hamza) and had_hamza[idx]:
+                normalized_words.append(token)
+                idx += 1
+                continue
 
             expanded = self.expand_compact_muqattaat_token(token)
             if expanded:
@@ -573,8 +612,11 @@ class TajweedAnalyzer:
             idx += 1
 
         normalized_text = ' '.join(normalized_words)
-        for pattern, replacement in MUQATTAAT_PHRASE_PATTERNS:
-            normalized_text = re.sub(pattern, replacement, normalized_text)
+        # Only collapse compact sequences when no ordinary hamza-initial word is
+        # present; otherwise أَلَمْ would be turned into "الف لام ميم" again.
+        if not any(had_hamza):
+            for pattern, replacement in MUQATTAAT_PHRASE_PATTERNS:
+                normalized_text = re.sub(pattern, replacement, normalized_text)
 
         return re.sub(r'\s+', ' ', normalized_text).strip()
 
@@ -588,13 +630,19 @@ class TajweedAnalyzer:
         text = re.sub(r'<[^>]+>', ' ', text)
         text = text.replace('۝', ' ')
 
+        # Quranic Uthmani letters whose rendered shape differs from the spoken/
+        # ASR orthography. Convert these BEFORE removing diacritic marks.
+        text = text.replace('\u0649\u0670', 'ا').replace('\u064a\u0670', 'ا')  # ىٰ / يٰ
+        text = text.replace('\u0649\u0653', 'آ').replace('\u064a\u0653', 'آ')
+        text = text.replace('\u0649\u0654', 'ا').replace('\u064a\u0654', 'ا')
+
         # Remove harakat and Quran annotation marks.
         text = re.sub(r'[\u064B-\u065F\u0670\u06D6-\u06ED]', '', text)
         text = text.replace('ـ', '')
 
         # Normalize common alif forms.
         text = text.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
-        text = text.replace('ى', 'ي')
+        text = text.replace('ى', 'ا').replace('ی', 'ي')
         text = text.replace('ة', 'ه')
 
         # Normalize small Quranic glyph forms.
@@ -610,41 +658,44 @@ class TajweedAnalyzer:
         return text.strip()
 
     def calculate_word_accuracy(self, transcription, expected):
-        """Lenient, order-independent word accuracy.
+        """Precise, order-aware accuracy derived from the Whisper transcription.
 
-        Each expected word is fuzzy-matched against the remaining transcription
-        words (SequenceMatcher ratio >= 0.6), tolerating Whisper word splits,
-        extra words, and minor letter differences. Returns (hit_rate, avg_ratio).
+        The expected and recognized texts are compared as word sequences and as
+        character sequences. Missing words, extra words, repeats and wrong order
+        all reduce the score. Returns (word_accuracy, pronunciation_accuracy):
+          - word_accuracy: order-aware token similarity (0-100)
+          - pronunciation_accuracy: blended token + character similarity (0-100)
         """
-        trans_words = transcription.split()
-        expected_words = expected.split()
+        norm_t = self.normalize_arabic_for_accuracy(transcription)
+        norm_e = self.normalize_arabic_for_accuracy(expected)
 
-        if not expected_words or not trans_words:
+        if not norm_e or not norm_t:
             return 0.0, 0.0
 
-        from difflib import SequenceMatcher
+        t_words = norm_t.split()
+        e_words = norm_e.split()
+        if not t_words or not e_words:
+            return 0.0, 0.0
 
-        used = [False] * len(trans_words)
-        matched = 0
-        total_ratio = 0.0
-        for ew in expected_words:
-            best = 0.0
-            best_j = -1
-            for j, tw in enumerate(trans_words):
-                if used[j]:
-                    continue
-                r = SequenceMatcher(None, ew, tw).ratio()
-                if r > best:
-                    best = r
-                    best_j = j
-            if best_j >= 0 and best >= 0.6:
-                used[best_j] = True
-                matched += 1
-                total_ratio += best
+        word_matcher = SequenceMatcher(None, e_words, t_words, autojunk=False)
+        word_ratio = word_matcher.ratio()
+        matched_words = sum(block.size for block in word_matcher.get_matching_blocks())
+        exact_recall = matched_words / len(e_words)
 
-        hit_rate = matched / len(expected_words) * 100.0
-        avg_ratio = total_ratio / len(expected_words) * 100.0
-        return hit_rate, avg_ratio
+        # Compact comparison tolerates Whisper splitting/merging a word while
+        # still being order-aware, so it cannot inflate a wrong recitation.
+        compact_e = norm_e.replace(' ', '')
+        compact_t = norm_t.replace(' ', '')
+        char_ratio = max(
+            SequenceMatcher(None, norm_e, norm_t, autojunk=False).ratio(),
+            SequenceMatcher(None, compact_e, compact_t, autojunk=False).ratio(),
+        )
+
+        word_accuracy = word_ratio * 100.0
+        pronunciation_accuracy = (
+            0.60 * word_ratio + 0.25 * char_ratio + 0.15 * exact_recall
+        ) * 100.0
+        return word_accuracy, pronunciation_accuracy
     
     def detect_madd_in_text(self):
         """Check if expected text contains Madd rules."""
@@ -807,7 +858,7 @@ class TajweedAnalyzer:
         try:
             from openai import OpenAI
 
-            client = OpenAI(api_key=api_key)
+            client = OpenAI(api_key=api_key, base_url=os.environ.get('OPENAI_BASE_URL') or None)
             lines = []
             for key, st in applicable.items():
                 missed = '; '.join(i.get('word', '') for i in st['issues'][:5]) or 'none'
@@ -823,7 +874,7 @@ class TajweedAnalyzer:
                 'e.g. {"Madd (Elongation)":"...","Idgham Bila Ghunnah":"...","Idgham Bi Ghunnah":"..."}'
             )
             resp = client.chat.completions.create(
-                model='gpt-4o',
+                model=os.environ.get('OPENAI_MODEL', 'gpt-4o'),
                 messages=[
                     {'role': 'system', 'content': 'You are an expert Quran Tajweed teacher. Reply with minimal, one-sentence feedback per rule only. Valid JSON only.'},
                     {'role': 'user', 'content': prompt},
@@ -1084,7 +1135,7 @@ class TajweedAnalyzer:
                 return None
             
             # Initialize OpenAI client with proper API key
-            client = OpenAI(api_key=api_key)
+            client = OpenAI(api_key=api_key, base_url=os.environ.get('OPENAI_BASE_URL') or None)
             
             # Get transcription accuracy
             transcription = analysis_results.get('whisper_transcription', '')
@@ -1104,7 +1155,7 @@ class TajweedAnalyzer:
             word_accuracy_display = word_accuracy if word_accuracy is not None else text_accuracy
             
             # Get reference comparison if available
-            ref_comparison = analysis_results.get('reference_comparison', {})
+            ref_comparison = analysis_results.get('reference_comparison') or {}
             ref_similarity = ref_comparison.get('overall_similarity', 0) if ref_comparison else 0
 
             tajweed_lines = []
@@ -1142,6 +1193,9 @@ Tajweed Rules Analysis:
 Overall Score: {analysis_results['overall_score']['score']}%
 
 IMPORTANT GUIDELINES:
+- Judge ONLY the words present in the student's transcription. Never claim the student said something that is not in the transcription.
+- Never claim the student added opening letters (Muqattaat such as Alif Lam Meem) unless those letters actually appear in the transcription and are absent from the expected text.
+- أَلَمْ ("did we not") at the start of Ash-Sharh is an ordinary word, NOT the opening letters الٓمٓ of Al-Baqarah. Do not confuse them.
 - If pronunciation/word accuracy < 50%, flag MAJOR pronunciation/articulation errors
 - If pronunciation/word accuracy is 50-70%, note moderate pronunciation issues
 - If pronunciation/word accuracy > 70%, acknowledge correct articulation as a strength
@@ -1166,9 +1220,9 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
 
             # Use GPT-4o for the best quality and cost-effectiveness
             response = client.chat.completions.create(
-                model="gpt-4o",  # or "gpt-3.5-turbo" for maximum cost savings
+                model=os.environ.get('OPENAI_MODEL', 'gpt-4o'),
                 messages=[
-                    {"role": "system", "content": "You are an expert Quran Tajweed teacher. You MUST respond with valid JSON only, no other text."},
+                    {"role": "system", "content": "You are an expert Quran Tajweed teacher. You MUST respond with valid JSON only, no other text. Base feedback strictly on the provided transcription and metrics; never assume words the student did not say."},
                     {"role": "user", "content": prompt}
                 ],
                 max_tokens=500,
@@ -1596,57 +1650,51 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
         
         tajweed_score = (sum(scores) / len(scores)) if scores else None
 
-        # Calculate pronunciation/word accuracy from normalized transcription.
-        pronunciation_accuracy = None
-        word_accuracy = None
-        if transcription and self.expected_text:
-            normalized_transcription = self.normalize_arabic_for_accuracy(transcription)
-            normalized_expected = self.normalize_arabic_for_accuracy(self.expected_text)
-
-            if normalized_transcription and normalized_expected:
-                word_accuracy, pronunciation_accuracy = self.calculate_word_accuracy(
-                    normalized_transcription,
-                    normalized_expected
-                )
+        # Speech recognition (Whisper) is the source of truth for the grade.
+        # Missing, extra, repeated or out-of-order words all reduce this value.
+        word_accuracy = 0.0
+        pronunciation_accuracy = 0.0
+        transcription_based = bool(transcription and self.expected_text)
+        if transcription_based:
+            word_accuracy, pronunciation_accuracy = self.calculate_word_accuracy(
+                transcription, self.expected_text
+            )
+        recitation_accuracy = pronunciation_accuracy
 
         reference_similarity = None
         if ref_comparison and isinstance(ref_comparison, dict):
             reference_similarity = ref_comparison.get('overall_similarity')
+        if reference_similarity is not None:
+            try:
+                reference_similarity = float(reference_similarity)
+            except (TypeError, ValueError):
+                reference_similarity = None
 
-        # If transcription is unavailable, keep scoring centered around available signals.
-        if word_accuracy is None:
-            if tajweed_score is not None:
-                word_accuracy = tajweed_score
-            elif reference_similarity is not None:
-                word_accuracy = reference_similarity
-            else:
-                word_accuracy = 0.0
-        if pronunciation_accuracy is None:
-            pronunciation_accuracy = word_accuracy
-
-        components = []
-        # Keep overall grade mostly aligned with Tajweed rule analysis.
+        components = [('recitation_accuracy', recitation_accuracy, 0.80)]
         if tajweed_score is not None:
-            components.append(('tajweed_rules_score', tajweed_score, 0.75))
-
-        components.append(('word_accuracy', word_accuracy, 0.20))
-
+            components.append(('tajweed_rules_score', tajweed_score, 0.15))
         if reference_similarity is not None:
             components.append(('reference_similarity', reference_similarity, 0.05))
-        
-        # Weighted overall score using only applicable components.
+
+        # Overall accuracy is pinpointed by speech recognition. Acoustic Tajweed
+        # and reference-audio measurements remain visible separately instead of
+        # silently dragging down a correctly recited verse.
         weight_total = sum(weight for _, _, weight in components)
-        if weight_total > 0:
-            final_score = sum(value * weight for _, value, weight in components) / weight_total
-        else:
-            final_score = 0
-        
+        weighted_score = (
+            sum(value * weight for _, value, weight in components) / weight_total
+            if weight_total > 0 else recitation_accuracy
+        )
+        final_score = recitation_accuracy
+
         return {
             'score': round(final_score, 2),
-            'pronunciation_accuracy': round(pronunciation_accuracy, 2),
+            'weighted_score': round(weighted_score, 2),
+            'recitation_accuracy': round(recitation_accuracy, 2),
+            'pronunciation_accuracy': round(recitation_accuracy, 2),
             'word_accuracy': round(word_accuracy, 2),
             'reference_similarity': round(reference_similarity, 2) if reference_similarity is not None else None,
             'tajweed_rules_score': round(tajweed_score, 2) if tajweed_score is not None else None,
+            'transcription_based': transcription_based,
             'grade': self.get_grade(final_score),
             'feedback': self.get_feedback(final_score)
         }

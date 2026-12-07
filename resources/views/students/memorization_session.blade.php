@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.student')
 
 @section('title', 'Memorizing ' . $surahData['englishName'])
 @section('user-role', 'Student • Memorization Test')
@@ -8,359 +8,6 @@
 @endsection
 
 @section('content')
-<style>
-    :root {
-        --memorization-session-arabic-size: 2.3rem;
-    }
-
-    .ms-wrap {
-        max-width: 780px;
-        margin: 0 auto;
-        padding: 0 12px 40px;
-        font-family: 'Cairo', sans-serif;
-    }
-
-    /* ── Card Heading ───────────────────────────────────────────────────── */
-    .ms-header {
-        padding: 16px 20px;
-        margin: 0 0 14px;
-        background: #ffffff;
-        border: 3px solid #2a2a2a;
-        border-radius: 18px;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.06);
-    }
-    .ms-header-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        flex-wrap: wrap;
-    }
-    .ms-back {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        color: #0a5c36;
-        text-decoration: none;
-        font-weight: 800;
-        font-size: 1rem;
-        padding: 10px 18px;
-        border-radius: 50px;
-        border: 2px solid #0a5c36;
-        background: #fff;
-        transition: all 0.22s ease;
-    }
-    .ms-back:hover {
-        background: #0a5c36;
-        color: #fff;
-        transform: translateX(-3px);
-    }
-    .ms-surah-info {
-        text-align: center;
-        flex: 1;
-        min-width: 180px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 14px;
-    }
-    .ms-surah-icon {
-        width: 52px;
-        height: 52px;
-        border-radius: 15px;
-        background: linear-gradient(135deg, #0a5c36, #2e8b57);
-        color: #fff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.35rem;
-        box-shadow: 0 8px 18px rgba(10, 92, 54, 0.28);
-        flex-shrink: 0;
-    }
-    .ms-surah-ar   { font-family: 'Amiri', serif; font-size: calc(var(--memorization-session-arabic-size) * 1.15); font-weight: 900; color: #0a5c36; line-height: 1; }
-    .ms-surah-en   { font-size: 0.95rem; color: #333; font-weight: 700; margin-top: 3px; }
-    .ms-ayah-badge {
-        background: linear-gradient(135deg, #0a5c36, #1abc9c);
-        color: white;
-        padding: 10px 20px;
-        border-radius: 50px;
-        font-weight: 800;
-        font-size: 0.95rem;
-        white-space: nowrap;
-        box-shadow: 0 6px 14px rgba(10, 92, 54, 0.25);
-    }
-
-    .ms-arabic-size-control {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        margin-top: 14px;
-        padding-top: 14px;
-        border-top: 2px solid #f5f5dc;
-        flex-wrap: wrap;
-    }
-    .ms-arabic-size-control label {
-        font-size: 0.92rem;
-        font-weight: 800;
-        color: #0a5c36;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .ms-arabic-size-control input[type="range"] {
-        width: 220px;
-        accent-color: #0a5c36;
-    }
-    .ms-arabic-size-value {
-        min-width: 52px;
-        text-align: right;
-        font-weight: 800;
-        color: #0a5c36;
-        font-size: 0.92rem;
-    }
-
-    /* ── Progress dots ───────────────────────────────────────────────────── */
-    .ms-dots {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        justify-content: center;
-        margin: 8px 0 4px;
-    }
-    .ms-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        background: #e5e7eb;
-        border: 2px solid #d1d5db;
-        transition: all 0.3s;
-        cursor: default;
-    }
-    .ms-dot.active   { background: #f59e0b; border-color: #d97706; transform: scale(1.3); }
-    .ms-dot.ok       { background: #22c55e; border-color: #16a34a; }
-    .ms-dot.error    { background: #ef4444; border-color: #dc2626; }
-
-    /* ── Progress bar ────────────────────────────────────────────────────── */
-    .ms-progress-bar {
-        height: 6px;
-        background: #e5e7eb;
-        border-radius: 99px;
-        margin: 10px 0 18px;
-        overflow: hidden;
-    }
-    .ms-progress-fill {
-        height: 100%;
-        background: linear-gradient(90deg, #0a5c36, #1abc9c);
-        border-radius: 99px;
-        transition: width 0.6s ease;
-        width: 0%;
-    }
-
-    /* ── Screens ─────────────────────────────────────────────────────────── */
-    .ms-screen {
-        background: white;
-        border-radius: 20px;
-        border: 3px solid #e5e7eb;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.06);
-        padding: 36px 28px;
-        text-align: center;
-        min-height: 260px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-    }
-
-    /* Idle */
-    .idle-icon { font-size: 4rem; color: #0a5c36; margin-bottom: 4px; }
-    .idle-hint { font-size: 0.9rem; color: #9ca3af; max-width: 380px; line-height: 1.6; }
-    .btn-begin {
-        display: inline-flex;
-        align-items: center;
-        gap: 12px;
-        padding: 16px 40px;
-        background: linear-gradient(135deg, #0a5c36, #1abc9c);
-        color: white;
-        border: none;
-        border-radius: 50px;
-        font-size: 1.1rem;
-        font-weight: 800;
-        cursor: pointer;
-        box-shadow: 0 6px 20px rgba(10,92,54,0.3);
-        transition: all 0.3s;
-        font-family: 'Cairo', sans-serif;
-    }
-    .btn-begin:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(10,92,54,0.4); }
-    .btn-begin .mic-icon { font-size: 1.3rem; }
-
-    /* Active */
-    .listening-bar {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 0.9rem;
-        font-weight: 700;
-        color: #22c55e;
-        margin-bottom: 8px;
-    }
-    .pulse-ring {
-        width: 14px; height: 14px;
-        border-radius: 50%;
-        background: #22c55e;
-        animation: pulseRing 1.2s ease-in-out infinite;
-    }
-    @keyframes pulseRing {
-        0%,100% { box-shadow: 0 0 0 0 rgba(34,197,94,.6); }
-        50%      { box-shadow: 0 0 0 8px rgba(34,197,94,0); }
-    }
-    .transcript-box {
-        width: 100%;
-        min-height: 120px;
-        font-family: 'Amiri', serif;
-        font-size: var(--memorization-session-arabic-size);
-        line-height: 2.4;
-        direction: rtl;
-        text-align: right;
-        word-break: break-word;
-        color: #000000;
-    }
-    .word-ok    { color: #16a34a; }
-    .word-bad   { color: #dc2626; text-decoration: line-through; }
-    .word-sep   { color: #9ca3af; font-size: 1.4rem; padding: 0 6px; }
-    .interim-box {
-        width: 100%;
-        direction: rtl;
-        text-align: right;
-        font-family: 'Amiri', serif;
-        font-size: calc(var(--memorization-session-arabic-size) * 0.78);
-        color: #9ca3af;
-        font-style: italic;
-        min-height: 2rem;
-    }
-    .ayah-label {
-        font-size: 0.85rem;
-        font-weight: 700;
-        color: #6b7280;
-        background: #f3f4f6;
-        padding: 4px 14px;
-        border-radius: 50px;
-    }
-
-    /* Error */
-    .error-header-icon { font-size: 3rem; color: #ef4444; }
-    .error-title { font-size: 1.1rem; font-weight: 800; color: #1a1a1a; margin: 0 0 4px; }
-    /* Full ayah display with mistake highlighted */
-    .err-ayah-display {
-        width: 100%;
-        font-family: 'Amiri', serif;
-        font-size: calc(var(--memorization-session-arabic-size) * 0.92);
-        line-height: 2.6;
-        direction: rtl;
-        text-align: right;
-        background: #f9fafb;
-        border: 2px solid #e5e7eb;
-        border-radius: 14px;
-        padding: 14px 18px;
-        word-break: break-word;
-        margin: 6px 0;
-        box-shadow: inset 0 1px 4px rgba(0,0,0,0.04);
-    }
-    .err-w-ok  { color: #16a34a; }
-    .err-w-rem { color: #9ca3af; }
-    .err-w-bad {
-        display: inline-block;
-        background: #fef2f2;
-        color: #dc2626;
-        border: 2px solid #fca5a5;
-        border-radius: 8px;
-        padding: 0 7px;
-        text-decoration: underline wavy #dc2626;
-    }
-    .err-detail {
-        font-size: 0.88rem;
-        color: #4b5563;
-        text-align: center;
-        margin: 2px 0;
-        width: 100%;
-    }
-    .err-detail .said-hl { color: #dc2626; font-weight: 800; font-family: 'Amiri', serif; font-size: 1.1em; }
-    .err-detail .want-hl { color: #16a34a; font-weight: 800; font-family: 'Amiri', serif; font-size: 1.1em; }
-    .btn-retry, .btn-restart {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 26px;
-        border-radius: 50px;
-        font-size: 0.95rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s;
-        border: 2px solid;
-        font-family: 'Cairo', sans-serif;
-    }
-    .btn-retry   { background: #16a34a; color: white; border-color: #15803d; }
-    .btn-retry:hover { background: #15803d; }
-    .btn-restart { background: #f3f4f6; color: #374151; border-color: #d1d5db; }
-    .btn-restart:hover { background: #e5e7eb; }
-    .err-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-
-    /* Success */
-    .success-icon { font-size: 4.5rem; color: #22c55e; }
-    .success-title { font-size: 1.5rem; font-weight: 900; color: #1a1a1a; margin: 0; }
-    .success-sub { color: #6b7280; font-size: 0.95rem; }
-    .btn-back-surah {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 28px;
-        background: linear-gradient(135deg, #0a5c36, #1abc9c);
-        color: white;
-        border-radius: 50px;
-        text-decoration: none;
-        font-weight: 700;
-        transition: all 0.2s;
-    }
-    .btn-back-surah:hover { opacity: 0.9; transform: translateY(-1px); }
-
-    /* Stop button */
-    .ms-stop-bar {
-        display: flex;
-        justify-content: center;
-        margin-top: 18px;
-    }
-    .btn-stop {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 26px;
-        background: #fef2f2;
-        color: #dc2626;
-        border: 2px solid #fca5a5;
-        border-radius: 50px;
-        font-size: 0.95rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s;
-        font-family: 'Cairo', sans-serif;
-    }
-    .btn-stop:hover { background: #fee2e2; }
-
-    /* Browser warning */
-    .no-sr-warn {
-        background: #fffbeb;
-        border: 2px solid #fcd34d;
-        border-radius: 12px;
-        padding: 16px 20px;
-        text-align: center;
-        font-size: 0.9rem;
-        color: #92400e;
-        margin-top: 16px;
-    }
-</style>
-
 <div class="ms-wrap">
 
     {{-- Card Heading --}}
@@ -731,7 +378,24 @@ function show(id) {
     });
 }
 
+function showNotice(message) {
+    const notice = document.getElementById('no-sr');
+    if (notice) {
+        notice.style.display = 'block';
+        notice.textContent = message;
+    }
+    const stopBar = document.getElementById('stop-bar');
+    if (stopBar) stopBar.style.display = 'none';
+    show('scr-idle');
+}
+
+function micProblem(message) {
+    st.phase = 'idle';
+    showNotice(message);
+}
+
 function updateProgress() {
+    if (!processed.length) return;
     const pct = (st.ayahIdx / processed.length) * 100;
     document.getElementById('ms-prog').style.width = pct + '%';
     const num = processed[Math.min(st.ayahIdx, processed.length - 1)].number;
@@ -794,6 +458,13 @@ if (!SR) {
     recog.onerror = e => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
         console.warn('SR error:', e.error);
+        if (e.error === 'not-allowed') {
+            micProblem('Microphone access was denied. Please allow microphone permission for this site, then press Begin Recitation again.');
+            try { recog.stop(); } catch (_) {}
+        } else if (e.error === 'service-not-allowed' || e.error === 'audio-capture' || e.error === 'network' || e.error === 'language-not-supported') {
+            micProblem('Arabic speech recognition could not start. Check your microphone, internet connection, browser permissions, and supported-browser requirements.');
+            try { recog.stop(); } catch (_) {}
+        }
     };
 
     recog.onend = () => {
@@ -908,9 +579,16 @@ function showError() {
 // ── Controls ────────────────────────────────────────────────────────────────
 function startSession() {
     if (!recog) {
-        document.getElementById('no-sr').style.display = 'block';
+        showNotice('Arabic speech recognition is not supported in this browser. Try Microsoft Edge, Chrome, or another supported browser.');
         return;
     }
+    if (!processed.length) {
+        showNotice('No verses could be loaded for this surah. Please try again.');
+        return;
+    }
+
+    const notice = document.getElementById('no-sr');
+    if (notice) { notice.style.display = 'none'; notice.textContent = ''; }
     st = { phase: 'active', ayahIdx: 0, wordIdx: 0, display: [], errInfo: null };
     document.getElementById('transcript-box').innerHTML = '';
     document.getElementById('interim-box').textContent  = '';
@@ -920,7 +598,7 @@ function startSession() {
     show('scr-active');
     document.getElementById('stop-bar').style.display = 'flex';
     try { recog.start(); }
-    catch(e) { alert('Could not start mic: ' + e.message); st.phase = 'idle'; show('scr-idle'); }
+    catch(e) { micProblem('Could not start mic: ' + e.message); }
 }
 
 function stopSession() {

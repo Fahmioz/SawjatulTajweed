@@ -1,8 +1,8 @@
 ============================================================
-TAJTRAINER - README
+SawtulTajweed - README
 ============================================================
 
-TajTrainer is a Quran Tajweed learning platform. Students record
+SawtulTajweed is a Quran Tajweed learning platform. Students record
 their recitation and the system uses AI (Whisper + Python analysis)
 to transcribe it, score Tajweed rules (Madd, Idgham), and generate
 feedback. Teachers create classes/assignments and review grading.
@@ -192,5 +192,5 @@ Audio processing pipeline:
   rule scoring vs expected text -> JSON stored in tajweed_analysis
 
 ============================================================
-DONE - TajTrainer
+DONE - SawtulTajweed
 ============================================================

@@ -243,6 +243,14 @@ class ProcessSubmissionAudio implements ShouldQueue
         if ($openaiKey) {
             $processEnv['OPENAI_API_KEY'] = $openaiKey;
         }
+        $openaiBaseUrl = config('services.openai.base_url');
+        if ($openaiBaseUrl) {
+            $processEnv['OPENAI_BASE_URL'] = $openaiBaseUrl;
+        }
+        $openaiModel = config('services.openai.model');
+        if ($openaiModel) {
+            $processEnv['OPENAI_MODEL'] = $openaiModel;
+        }
         
         $command = escapeshellarg($pythonExecutable) . ' ' .
                    escapeshellarg($pythonScript) . ' ' .

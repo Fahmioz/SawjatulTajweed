@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'TajTrainer Dashboard | Master Quranic Tajweed')</title>
+    <title>@yield('title', 'SawtulTajweed Dashboard | Master Quranic Tajweed')</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Reem+Kufi+Fun:wght@400;500;600;700&family=Amiri:wght@400;700&family=El+Messiri:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -409,13 +409,16 @@
         @yield('extra-styles')
     </style>
     <link rel="stylesheet" href="{{ asset('css/redesign.css') }}?v=2">
+    <link rel="stylesheet" href="{{ asset('css/page-loader.css') }}?v=1">
+    <script src="{{ asset('js/page-loader.js') }}?v=1" defer></script>
 </head>
 <body class="workspace-body">
+    @include('partials.page-loader')
     <div class="workspace-shell">
         <aside class="workspace-sidebar">
             <a href="{{ route('home') }}" class="workspace-brand">
                 <span class="workspace-brand-mark"><i class="fas fa-book-quran"></i></span>
-                <span><b>Taj</b>Trainer</span>
+                <span>SawtulTajweed</span>
             </a>
             <div class="workspace-label">Workspace</div>
             <nav class="workspace-nav">

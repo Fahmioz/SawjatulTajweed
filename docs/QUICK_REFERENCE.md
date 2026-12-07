@@ -128,7 +128,7 @@ for t in range(0, duration, 0.01):
 ## Installation Command
 
 ```bash
-cd c:\laragon\www\tajtrainerV2\python
+cd c:\laragon\www\SawtulTajweed\python
 pip install praat-parselmouth
 ```
 

@@ -21,13 +21,21 @@ class TelegramBotController extends Controller
     
     public function __construct()
     {
+        $token = config('telegram.bot_token');
+
+        // Telegram is optional. Skip initialization when no real bot token is configured
+        // so placeholder/empty values don't produce errors on every request.
+        if (empty($token) || !str_contains($token, ':')) {
+            return;
+        }
+
         try {
             $this->telegram = new Telegram(
-                config('telegram.bot_token'),
+                $token,
                 config('telegram.bot_username')
             );
         } catch (\Exception $e) {
-            Log::error('Telegram Bot initialization failed: ' . $e->getMessage());
+            Log::warning('Telegram Bot initialization failed: ' . $e->getMessage());
         }
     }
 
@@ -107,7 +115,7 @@ class TelegramBotController extends Controller
             $isTeacher = $user->role_id == 3;
             
             $message = "🌟 *Welcome back, {$name}\!* 🌟\n\n";
-            $message .= "Your TajTrainer account is already linked\!\n\n";
+            $message .= "Your SawtulTajweed account is already linked\!\n\n";
             
             if ($isTeacher) {
                 $message .= "👨‍🏫 *Teacher Commands:*\n";
@@ -121,8 +129,8 @@ class TelegramBotController extends Controller
             }
         } else {
             $message = "🌙 *As\ssalamualaikum\!* 🌙\n\n";
-            $message .= "Welcome to TajTrainer Teacher Bot\! 👨‍🏫📖\n\n";
-            $message .= "To link your TajTrainer account, use:\n";
+            $message .= "Welcome to SawtulTajweed Teacher Bot\! 👨‍🏫📖\n\n";
+            $message .= "To link your SawtulTajweed account, use:\n";
             $message .= "`/link your_email@example\\.com`\n\n";
             $message .= "Example:\n";
             $message .= "`/link teacher@gmail\\.com`\n\n";
@@ -135,21 +143,21 @@ class TelegramBotController extends Controller
     private function handleLink($chatId, $telegramId, $email, $username, $firstName, $lastName)
     {
         if (empty($email)) {
-            $this->sendMessage($chatId, "❌ Please provide your email\.\n\nExample: `/link student@tajtrainer\\.com`");
+            $this->sendMessage($chatId, "❌ Please provide your email\.\n\nExample: `/link student@SawtulTajweed\\.com`");
             return;
         }
 
         $user = User::where('email', $email)->first();
 
         if (!$user) {
-            $this->sendMessage($chatId, "❌ No TajTrainer account found with email: " . $this->escapeMarkdown($email) . "\n\nPlease check your email or register on TajTrainer first\.");
+            $this->sendMessage($chatId, "❌ No SawtulTajweed account found with email: " . $this->escapeMarkdown($email) . "\n\nPlease check your email or register on SawtulTajweed first\.");
             return;
         }
 
         // Check if already linked
         $existing = TelegramUser::where('telegram_id', $telegramId)->first();
         if ($existing) {
-            $this->sendMessage($chatId, "⚠️ Your Telegram account is already linked to another TajTrainer account\.\n\nContact support if you need to change this\.");
+            $this->sendMessage($chatId, "⚠️ Your Telegram account is already linked to another SawtulTajweed account\.\n\nContact support if you need to change this\.");
             return;
         }
 
@@ -188,7 +196,7 @@ class TelegramBotController extends Controller
         $telegramUser = TelegramUser::where('telegram_id', $telegramId)->first();
 
         if (!$telegramUser) {
-            $this->sendMessage($chatId, "❌ You don't have a linked TajTrainer account\.\n\nUse `/link your_email@example\\.com` to link your account\.");
+            $this->sendMessage($chatId, "❌ You don't have a linked SawtulTajweed account\.\n\nUse `/link your_email@example\\.com` to link your account\.");
             return;
         }
 
@@ -199,8 +207,8 @@ class TelegramBotController extends Controller
         $telegramUser->delete();
 
         $message = "✅ *Account Unlinked Successfully\!*\n\n";
-        $message .= "Your TajTrainer account \(" . $name . "\) has been unlinked from Telegram\.\n\n";
-        $message .= "You will no longer receive notifications from TajTrainer\.\n\n";
+        $message .= "Your SawtulTajweed account \(" . $name . "\) has been unlinked from Telegram\.\n\n";
+        $message .= "You will no longer receive notifications from SawtulTajweed\.\n\n";
         $message .= "To link again, use:\n";
         $message .= "`/link your_email@example\\.com`";
 
@@ -228,7 +236,7 @@ class TelegramBotController extends Controller
         $classrooms = Classroom::where('teacher_id', $user->id)->get();
 
         if ($classrooms->isEmpty()) {
-            $this->sendMessage($chatId, "📚 *Your Classes*\n\nYou don't have any classes yet\.\n\nCreate a class on TajTrainer to see them here\!");
+            $this->sendMessage($chatId, "📚 *Your Classes*\n\nYou don't have any classes yet\.\n\nCreate a class on SawtulTajweed to see them here\!");
             return;
         }
 
@@ -485,11 +493,11 @@ class TelegramBotController extends Controller
 
     private function handleHelp($chatId)
     {
-        $message = "📚 *TajTrainer Teacher Bot Commands*\n\n";
+        $message = "📚 *SawtulTajweed Teacher Bot Commands*\n\n";
         $message .= "*Account Management:*\n";
         $message .= "/start \- Start the bot\n";
-        $message .= "/link \<email\> \- Link your TajTrainer account\n";
-        $message .= "/unlink \- Unlink your TajTrainer account\n\n";
+        $message .= "/link \<email\> \- Link your SawtulTajweed account\n";
+        $message .= "/unlink \- Unlink your SawtulTajweed account\n\n";
         
         $message .= "*Teacher Functions:*\n";
         $message .= "/classSummary \- View all your classes with student averages\n";
@@ -500,7 +508,7 @@ class TelegramBotController extends Controller
         $message .= "*Help:*\n";
         $message .= "/help \- Show this help message\n\n";
         
-        $message .= "👨‍🏫 Manage your classes and track student progress with TajTrainer\!";
+        $message .= "👨‍🏫 Manage your classes and track student progress with SawtulTajweed\!";
 
         $this->sendMessage($chatId, $message);
     }

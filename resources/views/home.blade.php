@@ -9,7 +9,7 @@
         <div class="welcome-icon">☪</div>
         <h2 class="welcome-title">As-salamu Alaykum!</h2>
         <p class="welcome-message">
-            Welcome to TajTrainer, your comprehensive Islamic learning platform. 
+            Welcome to SawtulTajweed, your comprehensive Islamic learning platform. 
             May your journey in learning the Quran and deepening your understanding of Islam 
             be blessed and fruitful. Start exploring your courses and continue your spiritual growth.
         </p>

@@ -1,7 +1,7 @@
 # Advanced Tajweed Analyzer Implementation
 
 ## Overview
-TajTrainer V2 now includes three advanced AI integrations for superior Tajweed analysis:
+SawtulTajweed now includes three advanced AI integrations for superior Tajweed analysis:
 
 1. **Tarteel AI Whisper Model** - Specialized Arabic Quran ASR for accurate transcription
 2. **AlQuran.cloud API** - Tajweed-colored text and reference audio
@@ -373,7 +373,7 @@ The first time the analyzer runs with Whisper:
 ### Test Locally (Windows PowerShell)
 
 ```powershell
-cd c:\laragon\www\tajtrainerV2\python
+cd c:\laragon\www\SawtulTajweed\python
 
 # Set OpenAI API key
 $env:OPENAI_API_KEY = "sk-proj-your-key-here"

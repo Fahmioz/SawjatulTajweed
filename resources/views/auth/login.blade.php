@@ -3,7 +3,7 @@
 @section('title', 'Login')
 
 @section('modal-content')
-<h2 style="text-align: center; margin-bottom: 30px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Login to TajTrainer</h2>
+<h2 style="text-align: center; margin-bottom: 30px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Login to SawtulTajweed</h2>
 
 <form method="POST" action="{{ route('login') }}">
     @csrf
