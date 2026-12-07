@@ -18,5 +18,9 @@
         "tailwindcss": "^3.4.13",
         "vite": "^5.0.0",
         "vue": "^3.2.37"
+    },
+    "allowScripts": {
+        "esbuild@0.21.5": true,
+        "@parcel/watcher@2.5.1": true
     }
 }
