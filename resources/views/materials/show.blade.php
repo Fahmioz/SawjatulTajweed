@@ -3,7 +3,7 @@
     $isStudent = $currentUser->role_id == 2;
 @endphp
 
-@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.dashboard')
+@extends(Auth::user()->role_id == 2 ? 'layouts.student' : 'layouts.teacher')
 
 @section('title', $material->title)
 @section('user-role', ($isStudent ? 'Student' : 'Teacher') . ' • Material Details')

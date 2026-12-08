@@ -13,6 +13,7 @@
 
     <!-- Intentionally no legacy dashboard or page-level styles: this layout is a clean reconstruction. -->
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}?v=14">
+    @yield('page-styles')
     <link rel="stylesheet" href="{{ asset('css/page-loader.css') }}?v=1">
     <script src="{{ asset('js/page-loader.js') }}?v=1" defer></script>
 </head>

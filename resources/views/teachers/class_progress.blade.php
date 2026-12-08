@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.teacher')
 
 @section('title', 'Class Progress Analytics')
 @section('user-role', 'Teacher • Performance Overview')

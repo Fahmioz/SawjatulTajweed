@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.teacher')
 
 @section('title', 'Create Classroom')
 @section('user-role', 'Teacher • Create New Classroom')

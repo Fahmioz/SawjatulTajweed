@@ -1,0 +1,319 @@
+/* ============================================================
+   Edit Classroom — cohesive dark navy-slate + warm gold SaaS form
+   Scoped to .classroom-form so nothing leaks into other views.
+   ============================================================ */
+
+.classroom-form {
+    --ce-gold: #e9b96e;
+    --ce-gold-soft: #f6d9a8;
+    --ce-ink: #060810;
+    --ce-text: #f1f5f9;
+    --ce-muted: #94a3b8;
+    --ce-line: rgba(148, 163, 184, .14);
+    --ce-line-gold: rgba(233, 185, 110, .28);
+    --ce-mint: #58e3b0;
+    --ce-warn: #f4c56a;
+    --ce-danger: #ff8b80;
+
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    min-width: 0;
+}
+
+.classroom-form *,
+.classroom-form *::before,
+.classroom-form *::after { box-sizing: border-box; }
+
+/* ---------- Banner ---------- */
+.ce-banner {
+    position: relative;
+    overflow: hidden;
+    padding: 26px 30px;
+    border: 1px solid var(--ce-line-gold);
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(233, 185, 110, .14), rgba(12, 18, 34, .97) 45%, rgba(139, 124, 246, .06));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .30);
+}
+.ce-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(233, 185, 110, .22) 1px, transparent 1px);
+    background-size: 20px 20px;
+    opacity: .10;
+    pointer-events: none;
+}
+.ce-banner-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.ce-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--ce-gold);
+    margin-bottom: 10px;
+}
+.ce-title {
+    margin: 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(1.7rem, 3vw, 2.3rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -.045em;
+    color: var(--ce-text);
+}
+.ce-desc {
+    margin: 10px 0 0;
+    font-size: .86rem;
+    line-height: 1.55;
+    color: var(--ce-muted);
+    max-width: 58ch;
+}
+
+/* ---------- Buttons ---------- */
+.ce-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 18px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .18s ease, color .18s ease,
+                border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.ce-btn i { font-size: .8rem; line-height: 1; }
+.ce-btn:hover { transform: translateY(-1px); }
+.ce-btn:focus-visible { outline: 2px solid var(--ce-gold); outline-offset: 2px; }
+
+.ce-btn--primary {
+    background: linear-gradient(120deg, var(--ce-gold), var(--ce-gold-soft));
+    color: var(--ce-ink);
+    box-shadow: 0 10px 24px rgba(233, 185, 110, .18);
+}
+.ce-btn--primary:hover { color: var(--ce-ink); box-shadow: 0 14px 30px rgba(233, 185, 110, .28); }
+.ce-btn--ghost {
+    background: rgba(148, 163, 184, .06);
+    border-color: var(--ce-line);
+    color: var(--ce-text);
+}
+.ce-btn--ghost:hover {
+    background: rgba(233, 185, 110, .10);
+    border-color: var(--ce-line-gold);
+    color: var(--ce-gold-soft);
+}
+.ce-btn--warn {
+    background: rgba(244, 197, 106, .08);
+    border-color: rgba(244, 197, 106, .30);
+    color: var(--ce-warn);
+    padding: 8px 11px;
+}
+.ce-btn--warn:hover { background: rgba(244, 197, 106, .18); color: var(--ce-warn); }
+.ce-btn--icon {
+    padding: 8px 11px;
+    background: rgba(233, 185, 110, .10);
+    border-color: var(--ce-line-gold);
+    color: var(--ce-gold);
+}
+.ce-btn--icon:hover { background: rgba(233, 185, 110, .20); color: var(--ce-gold-soft); }
+
+/* ---------- Alert ---------- */
+.ce-alert {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    background: rgba(88, 227, 176, .09);
+    border: 1px solid rgba(88, 227, 176, .28);
+    color: var(--ce-mint);
+    font-size: .84rem;
+    font-weight: 600;
+}
+.ce-alert i { font-size: 1rem; }
+
+/* ---------- Form card ---------- */
+.ce-card {
+    padding: 28px;
+    background: linear-gradient(155deg, rgba(17, 24, 42, .96), rgba(9, 13, 24, .96));
+    border: 1px solid var(--ce-line);
+    border-radius: 18px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, .28);
+}
+.ce-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 20px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--ce-line);
+}
+.ce-card-icon {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: rgba(233, 185, 110, .10);
+    border: 1px solid var(--ce-line-gold);
+    color: var(--ce-gold);
+    font-size: .95rem;
+}
+.ce-card-title {
+    margin: 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--ce-text);
+}
+.ce-card-subtitle {
+    margin: 4px 0 0;
+    font-size: .74rem;
+    color: var(--ce-muted);
+}
+
+/* ---------- Fields ---------- */
+.ce-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 20px;
+    align-items: stretch;
+    margin-bottom: 24px;
+}
+.ce-field { min-width: 0; }
+.ce-field + .ce-field { margin-top: 24px; }
+.ce-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--ce-text);
+}
+.ce-label i { color: var(--ce-gold); font-size: .8rem; }
+.ce-required { color: var(--ce-danger); }
+
+body.teacher-portal .classroom-form input.ce-input,
+body.teacher-portal .classroom-form textarea.ce-input {
+    width: 100%;
+    padding: 12px 15px;
+    background: rgba(5, 8, 16, .72) !important;
+    color: var(--ce-text) !important;
+    border: 1px solid var(--ce-line) !important;
+    border-radius: 10px !important;
+    font-family: inherit;
+    font-size: .86rem;
+    font-weight: 400;
+    line-height: 1.5;
+    outline: none;
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+body.teacher-portal .classroom-form textarea.ce-input { resize: vertical; min-height: 110px; }
+body.teacher-portal .classroom-form input.ce-input:focus,
+body.teacher-portal .classroom-form textarea.ce-input:focus {
+    border-color: var(--ce-line-gold) !important;
+    box-shadow: 0 0 0 3px rgba(233, 185, 110, .10) !important;
+}
+body.teacher-portal .classroom-form input.ce-input::placeholder,
+body.teacher-portal .classroom-form textarea.ce-input::placeholder {
+    color: rgba(148, 163, 184, .55) !important;
+}
+.ce-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: .74rem;
+    font-weight: 600;
+    color: var(--ce-danger);
+}
+
+/* ---------- Access code widget ---------- */
+.ce-code-widget {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding: 18px 20px;
+    background: rgba(233, 185, 110, .05);
+    border: 1px dashed var(--ce-line-gold);
+    border-radius: 14px;
+    height: 100%;
+}
+.ce-code-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ce-muted);
+}
+.ce-code-head i { color: var(--ce-gold); font-size: .9rem; }
+.ce-code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ce-code-display {
+    display: inline-flex;
+    align-items: center;
+    min-width: 130px;
+    padding: 10px 14px;
+    background: rgba(5, 8, 16, .72);
+    border: 1px solid var(--ce-line-gold);
+    border-radius: 9px;
+    font-family: 'Space Grotesk', ui-monospace, monospace;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: .16em;
+    color: var(--ce-gold-soft);
+}
+.ce-code-hint {
+    margin: 0;
+    font-size: .72rem;
+    line-height: 1.5;
+    color: var(--ce-muted);
+}
+
+/* ---------- Actions ---------- */
+.ce-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 22px;
+    border-top: 1px solid var(--ce-line);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 820px) {
+    .ce-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+    .classroom-form { gap: 18px; }
+    .ce-banner { padding: 22px; }
+    .ce-banner .ce-btn { width: 100%; }
+    .ce-card { padding: 20px; }
+    .ce-actions .ce-btn { flex: 1 1 auto; }
+}

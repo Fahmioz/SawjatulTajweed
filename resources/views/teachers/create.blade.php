@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.teacher')
 
 @section('title', 'Create Teacher Profile')
 @section('user-role', 'Admin • Teacher Management')

@@ -1,0 +1,214 @@
+/* SawtulTajweed Teacher Portal — extends the student portal theme with teacher-specific components */
+:root {
+    --tp-ink: #060810;
+    --tp-panel: #0a0f1c;
+    --tp-card: #11182a;
+    --tp-paper: #f4f1e8;
+    --tp-gold: #e9b96e;
+    --tp-gold-soft: #f6d9a8;
+    --tp-mint: #58e3b0;
+    --tp-violet: #8b7cf6;
+    --tp-muted: #98a2bb;
+    --tp-line: rgba(255, 255, 255, .10);
+    --tp-line-strong: rgba(233, 185, 110, .30);
+    --tp-danger: #ff8b80;
+    --tp-warn: #f4c56a;
+    --tp-radius: 20px;
+    --tp-shadow: 0 30px 80px rgba(0, 0, 0, .38);
+
+    /* Legacy variable aliases used by older inline styles in these views */
+    --primary-green: #e9b96e;
+    --light-green: #58e3b0;
+    --dark-green: #f4f1e8;
+    --gold: #e9b96e;
+    --color-light: #f4f1e8;
+    --shadow: rgba(233, 185, 110, .2);
+}
+
+/* Teacher palette override when combined with the student portal shell */
+body.teacher-portal {
+    background:
+        radial-gradient(900px 600px at 10% 6%, rgba(233,185,110,.09), transparent 60%),
+        radial-gradient(800px 700px at 92% 30%, rgba(139,124,246,.09), transparent 60%),
+        radial-gradient(700px 560px at 55% 100%, rgba(88,227,176,.07), transparent 65%),
+        var(--tp-ink);
+}
+
+body.teacher-portal .sp-nav-link.is-active > i { background: rgba(6,8,16,.13); }
+
+/* ---------- Teacher dashboard intro ---------- */
+.teacher-dashboard { display: grid; gap: 22px; }
+.teacher-intro {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+    padding: 30px; border-radius: var(--tp-radius);
+    background: linear-gradient(135deg, rgba(233,185,110,.13), rgba(88,227,176,.05) 48%, rgba(139,124,246,.11));
+    border: 1px solid rgba(233,185,110,.24);
+}
+.teacher-intro h2 { font-size: clamp(1.9rem,3.4vw,3rem); line-height: 1.04; letter-spacing: -.06em; margin-top: 12px; }
+.teacher-intro h2 em { color: var(--tp-gold); font-style: normal; }
+.teacher-intro p { color: var(--tp-muted); margin-top: 10px; font-size: .9rem; }
+.teacher-quick-links { display: flex; flex-wrap: wrap; gap: 9px; }
+.teacher-quick-links a {
+    display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; border-radius: 11px;
+    background: rgba(255,255,255,.05); border: 1px solid var(--tp-line); color: var(--tp-paper);
+    font-size: .76rem; font-weight: 700; white-space: nowrap; transition: border-color .2s, background .2s, transform .2s;
+}
+.teacher-quick-links a:first-child {
+    background: linear-gradient(120deg, var(--tp-gold), #f4cf95); color: var(--tp-ink); border-color: transparent;
+}
+.teacher-quick-links a:hover { transform: translateY(-2px); border-color: var(--tp-gold); background: rgba(233,185,110,.12); }
+.teacher-quick-links a:first-child:hover { background: linear-gradient(120deg, #f4cf95, var(--tp-gold)); }
+
+/* ---------- Teacher metric cards ---------- */
+.teacher-metrics { display: grid; grid-template-columns: 1.2fr repeat(3, minmax(0,1fr)); gap: 16px; }
+.teacher-lead-metric {
+    position: relative; overflow: hidden; padding: 24px; border-radius: var(--tp-radius);
+    background: linear-gradient(145deg, rgba(233,185,110,.16), rgba(10,15,28,.96) 62%);
+    border: 1px solid rgba(233,185,110,.32); box-shadow: var(--tp-shadow);
+}
+.teacher-lead-metric .dash-eyebrow { color: var(--tp-gold); }
+.teacher-lead-metric strong { display: block; margin-top: 10px; color: var(--tp-paper); font: 800 clamp(2.4rem,4vw,3.4rem)/1 'Space Grotesk',sans-serif; letter-spacing: -.07em; }
+.teacher-lead-metric p { margin-top: 7px; color: var(--tp-muted); font-size: .72rem; }
+.teacher-lead-metric > i { position: absolute; right: 20px; bottom: 16px; color: rgba(233,185,110,.18); font-size: 3.2rem; }
+.teacher-metrics > div:not(.teacher-lead-metric) {
+    display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-content: center;
+    padding: 22px; border-radius: var(--tp-radius);
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96));
+    border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow);
+}
+.teacher-metrics > div:not(.teacher-lead-metric) .metric-icon {
+    grid-row: span 2; align-self: center; width: 42px; height: 42px; border-radius: 12px;
+    display: grid; place-items: center; background: rgba(233,185,110,.12); color: var(--tp-gold);
+}
+.teacher-metrics > div:not(.teacher-lead-metric) b { color: var(--tp-paper); font: 800 1.9rem/1 'Space Grotesk',sans-serif; }
+.teacher-metrics > div:not(.teacher-lead-metric) small { color: var(--tp-muted); font-size: .76rem; margin-top: 4px; }
+
+/* ---------- Review queue panel ---------- */
+.teacher-review-panel {
+    max-width: 980px; padding: 26px;
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96));
+    border: 1px solid var(--tp-line); border-radius: var(--tp-radius); box-shadow: var(--tp-shadow);
+}
+.teacher-review-panel .panel-heading { border-bottom: 1px solid var(--tp-line); padding-bottom: 14px; margin-bottom: 10px; }
+.review-row {
+    display: flex; align-items: center; gap: 13px; min-width: 0; padding: 13px 0;
+    border-top: 1px solid var(--tp-line); color: var(--tp-paper);
+}
+.review-row:first-of-type { border-top: 0; }
+.review-avatar {
+    width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; border-radius: 11px;
+    background: rgba(139,124,246,.16); color: var(--tp-violet); font-size: .68rem; font-weight: 800;
+}
+.review-person { flex: 1; min-width: 0; }
+.review-person b, .review-person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-person b { color: var(--tp-paper); font-size: .82rem; }
+.review-person small { color: var(--tp-muted); font-size: .7rem; margin-top: 4px; }
+.review-action {
+    padding: 8px 12px; border-radius: 9px; font-size: .68rem; font-weight: 800; white-space: nowrap;
+    background: rgba(233,185,110,.12); border: 1px solid rgba(233,185,110,.3); color: var(--tp-gold);
+    transition: background .2s, color .2s;
+}
+.review-action:hover { background: var(--tp-gold); color: var(--tp-ink); }
+.dash-empty { padding: 34px 10px; color: var(--tp-muted); text-align: center; font-size: .82rem; }
+.dash-empty i { display: block; margin-bottom: 10px; color: var(--tp-gold); font-size: 1.7rem; }
+
+/* ---------- Teacher student cards ---------- */
+.student-card {
+    padding: 20px; border-radius: var(--tp-radius);
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96));
+    border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow); transition: border-color .2s, transform .2s;
+}
+.student-card:hover { border-color: rgba(233,185,110,.4); transform: translateY(-2px); }
+.student-avatar {
+    width: 46px; height: 46px; display: grid; place-items: center; border-radius: 13px;
+    background: linear-gradient(135deg, var(--tp-gold), var(--tp-mint)); color: var(--tp-ink);
+    font-weight: 800; font-size: .82rem; overflow: hidden; flex-shrink: 0;
+}
+.student-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.student-name { color: var(--tp-paper) !important; font-size: .95rem; }
+.student-info-text { color: var(--tp-muted) !important; font-size: .78rem; }
+
+/* ---------- Grading page surfaces ---------- */
+.grade-hero {
+    padding: 26px; border-radius: var(--tp-radius); margin-bottom: 20px;
+    background: linear-gradient(135deg,rgba(233,185,110,.12),rgba(88,227,176,.04) 50%,rgba(139,124,246,.10));
+    border: 1px solid rgba(233,185,110,.24);
+}
+.grade-hero h1 { color: var(--tp-paper); font-size: clamp(1.4rem,2.6vw,2.1rem); letter-spacing: -.05em; }
+.grade-hero .hero-highlight { color: var(--tp-gold); }
+.grade-hero .hero-back { color: var(--tp-muted); font-size: .76rem; font-weight: 700; }
+.grade-hero .hero-back:hover { color: var(--tp-gold); }
+.grade-card {
+    padding: 24px; border-radius: var(--tp-radius);
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96));
+    border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow);
+}
+.grade-card .card-header { border-bottom: 1px solid var(--tp-line); padding-bottom: 14px; margin-bottom: 16px; }
+.grade-card .card-header h3 { color: var(--tp-paper); font-size: 1rem; }
+.detail-label { color: var(--tp-muted) !important; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; }
+.detail-value { color: var(--tp-paper) !important; }
+.detail-value.muted, .muted { color: var(--tp-muted) !important; }
+.status-chip { border-radius: 999px; padding: 6px 11px; font-size: .68rem; font-weight: 800; }
+.chip-green { background: rgba(88,227,176,.12); color: var(--tp-mint); border: 1px solid rgba(88,227,176,.3); }
+.chip-red { background: rgba(255,139,128,.12); color: var(--tp-danger); border: 1px solid rgba(255,139,128,.3); }
+.big-score strong { color: var(--tp-gold) !important; }
+.analysis-summary, .quran-verse-display, .recited-text, .audio-box {
+    background: rgba(255,255,255,.035) !important; border: 1px solid var(--tp-line) !important; border-radius: 14px !important;
+}
+.download-link { color: var(--tp-gold) !important; }
+
+/* ---------- Legacy inline-style neutralizers (from old green/coral theme) ---------- */
+body.teacher-portal [style*="#0a5c36"], body.teacher-portal [style*="#2e8b57"],
+body.teacher-portal [style*="#064e32"], body.teacher-portal [style*="#d4af37"],
+body.teacher-portal [style*="#f26b5e"] { color: var(--tp-paper); }
+body.teacher-portal [style*="color: #0a5c36"], body.teacher-portal [style*="color:#0a5c36"],
+body.teacher-portal [style*="color: #666"], body.teacher-portal [style*="color:#666"] { color: var(--tp-muted) !important; }
+body.teacher-portal [style*="background: linear-gradient"], body.teacher-portal [style*="background:#d4af37"],
+body.teacher-portal [style*="background: #d4af37"], body.teacher-portal [style*="background-color: #0a5c36"] {
+    background: rgba(255,255,255,.04) !important; background-image: none !important;
+}
+body.teacher-portal [style*="border: 3px solid #000"], body.teacher-portal [style*="border: 2px solid #2a2a2a"],
+body.teacher-portal [style*="border: 3px solid #2a2a2a"] { border-color: var(--tp-line) !important; }
+
+/* ---------- Generic content surfaces used across teacher views ---------- */
+body.teacher-portal .content-card, body.teacher-portal .form-card, body.teacher-portal .detail-card,
+body.teacher-portal .class-card, body.teacher-portal .assignment-card, body.teacher-portal .progress-card,
+body.teacher-portal .search-card, body.teacher-portal .material-card, body.teacher-portal .modern-card {
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96)) !important;
+    border: 1px solid var(--tp-line) !important; border-radius: var(--tp-radius) !important;
+    box-shadow: var(--tp-shadow) !important; color: var(--tp-paper) !important;
+}
+body.teacher-portal .btn-primary, body.teacher-portal .btn-submit, body.teacher-portal .btn-create,
+body.teacher-portal .btn-view-class, body.teacher-portal .btn-enroll {
+    background: linear-gradient(120deg,var(--tp-gold),#f4cf95) !important; color: var(--tp-ink) !important; border-color: transparent !important;
+}
+body.teacher-portal .btn-secondary, body.teacher-portal .btn-cancel {
+    background: rgba(255,255,255,.05) !important; color: var(--tp-paper) !important; border-color: var(--tp-line) !important;
+}
+body.teacher-portal .btn-danger, body.teacher-portal .btn-delete {
+    background: rgba(255,139,128,.10) !important; color: var(--tp-danger) !important; border-color: rgba(255,139,128,.35) !important;
+}
+body.teacher-portal input:not([type="checkbox"]):not([type="radio"]), body.teacher-portal select, body.teacher-portal textarea {
+    background: rgba(5,8,16,.72) !important; color: var(--tp-paper) !important; border-color: var(--tp-line) !important;
+}
+body.teacher-portal input:focus, body.teacher-portal select:focus, body.teacher-portal textarea:focus {
+    border-color: var(--tp-gold) !important; box-shadow: 0 0 0 3px rgba(233,185,110,.12) !important;
+}
+body.teacher-portal input::placeholder, body.teacher-portal textarea::placeholder { color: rgba(152,162,187,.6) !important; }
+body.teacher-portal table { background: var(--tp-card) !important; color: var(--tp-paper) !important; }
+body.teacher-portal th { background: rgba(255,255,255,.03) !important; color: var(--tp-muted) !important; }
+body.teacher-portal th, body.teacher-portal td { border-color: var(--tp-line) !important; }
+body.teacher-portal .alert-success { background: rgba(88,227,176,.10) !important; border-color: rgba(88,227,176,.3) !important; color: var(--tp-mint) !important; }
+body.teacher-portal .alert-error, body.teacher-portal .alert-danger { background: rgba(255,139,128,.10) !important; border-color: rgba(255,139,128,.35) !important; color: var(--tp-danger) !important; }
+body.teacher-portal .info-box, body.teacher-portal .help-box, body.teacher-portal .notice-box {
+    background: rgba(233,185,110,.07) !important; border-color: rgba(233,185,110,.28) !important; color: var(--tp-paper) !important;
+}
+
+@media (max-width: 900px) {
+    .teacher-metrics { grid-template-columns: 1fr 1fr; }
+    .teacher-intro { flex-direction: column; align-items: flex-start; }
+    .teacher-review-panel { max-width: 100%; }
+}
+@media (max-width: 560px) {
+    .teacher-metrics { grid-template-columns: 1fr; }
+}

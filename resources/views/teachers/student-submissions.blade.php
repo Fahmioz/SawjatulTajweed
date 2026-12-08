@@ -1,4 +1,4 @@
-@extends('layouts.dashboard')
+@extends('layouts.teacher')
 
 @section('title', 'Student Submissions')
 @section('user-role', 'Teacher • Grading Queue')

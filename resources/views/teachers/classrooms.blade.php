@@ -1,570 +1,227 @@
-@extends('layouts.dashboard')
+@extends('layouts.teacher')
 
 @section('title', 'My Classrooms')
-@section('user-role', 'Teacher • Classroom Management')
+@section('user-role', 'Teacher · Classroom Management')
 
-@section('navigation')
-    @include('partials.teacher-nav')
+@section('page-styles')
+    <link rel="stylesheet" href="{{ asset('css/classes-page.css') }}?v=1">
 @endsection
 
 @section('content')
-<style>
-    .welcome-banner {
-        background: linear-gradient(135deg, #0a5c36, #1abc9c);
-        border-radius: 25px;
-        padding: 40px;
-        margin-bottom: 30px;
-        color: #ffffff;
-        position: relative;
-        overflow: hidden;
-        box-shadow: 0 15px 35px rgba(10, 92, 54, 0.25);
-        border: 3px solid #2a2a2a;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 20px;
-    }
-    
-    .welcome-banner:before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z' fill='%23ffffff' fill-opacity='0.1' fill-rule='evenodd'/%3E%3C/svg%3E");
-        opacity: 0.4;
-    }
-    
-    .welcome-content {
-        position: relative;
-        z-index: 2;
-        flex: 1;
-    }
-    
-    .welcome-content h1 {
-        font-size: 2rem;
-        margin-bottom: 8px;
-        font-weight: 700;
-        color: #ffffff;
-        text-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
-    }
-    
-    .welcome-content p {
-        font-size: 1.05rem;
-        opacity: 0.95;
-        line-height: 1.6;
-        margin: 0;
-    }
-    
-    .btn-create {
-        position: relative;
-        z-index: 2;
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        background: linear-gradient(135deg, #d4af37, #f1c40f);
-        color: #0a5c36;
-        padding: 15px 30px;
-        border-radius: 25px;
-        text-decoration: none;
-        font-weight: 700;
-        font-size: 1rem;
-        border: 2px solid #b38f2d;
-        box-shadow: 0 8px 20px rgba(212, 175, 55, 0.3);
-        transition: all 0.3s ease;
-    }
-    
-    .btn-create:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 30px rgba(212, 175, 55, 0.4);
-    }
-    
-    .classrooms-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-        gap: 25px;
-    }
-    
-    .classroom-card {
-        background: white;
-        border: 2px solid #000000;
-        border-radius: 15px;
-        padding: 25px;
-        box-shadow: 0 10px 25px rgba(10, 92, 54, 0.1);
-        border: 3px solid #2a2a2a;
-        transition: all 0.3s ease;
-    }
-    
-    .classroom-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 15px 35px rgba(10, 92, 54, 0.15);
-    }
-    
-    .classroom-header {
-        display: flex;
-        align-items: flex-start;
-        gap: 15px;
-        margin-bottom: 15px;
-    }
-    
-    .classroom-icon {
-        width: 50px;
-        height: 50px;
-        background: linear-gradient(135deg, #0a5c36, #1abc9c);
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.5rem;
-        color: white;
-        flex-shrink: 0;
-        border: 2px solid #2a2a2a;
-    }
-    
-    .classroom-info {
-        flex: 1;
-        min-width: 0;
-    }
-    
-    .classroom-title {
-        color: #000;
-        font-size: 1.2rem;
-        margin: 0 0 8px 0;
-        font-weight: 800;
-    }
-    
-    .classroom-description {
-        color: #666;
-        font-size: 1.05rem;
-        font-weight: 600;
-        line-height: 1.6;
-        margin: 0;
-        word-wrap: break-word;
-        overflow-wrap: break-word;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-    }
-    
-    .access-code-section {
-        background: rgba(212, 175, 55, 0.1);
-        border: 2px solid #2a2a2a;
-        padding: 15px;
-        border-radius: 10px;
-        margin: 15px 0;
-    }
-    
-    .access-code-label {
-        font-size: 1.05rem;
-        color: #666;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 8px;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-    }
-    
-    .access-code-display {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-    
-    .code-value {
-        font-family: 'Courier New', monospace;
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: #d4af37;
-        letter-spacing: 4px;
-    }
-    
-    .toggle-code-btn {
-        padding: 8px 12px;
-        background: #0a5c36;
-        color: white;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        font-size: 1.05rem;
-    }
-    
-    .toggle-code-btn:hover {
-        background: #1abc9c;
-        transform: scale(1.05);
-    }
-    
-    .classroom-stats {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 12px;
-        margin: 15px 0;
-        padding: 15px 0;
-        border-top: 1px solid rgba(10, 92, 54, 0.1);
-        border-bottom: 1px solid rgba(10, 92, 54, 0.1);
-    }
-    
-    .stat-box {
-        text-align: center;
-    }
-    
-    .stat-box-label {
-        font-size: 1.05rem;
-        color: #666;
-        text-transform: uppercase;
-        margin-bottom: 5px;
-        font-weight: 700;
-    }
-    
-    .stat-box-value {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #0a5c36;
-    }
-    
-    .stat-box-value.pending {
-        color: #ff9800;
-    }
-    
-    .stat-box-value.completed {
-        color: #4caf50;
-    }
-    
-    .classroom-actions {
-        display: flex;
-        gap: 10px;
-    }
-    
-    .btn-action {
-        flex: 1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        padding: 12px;
-        border-radius: 25px;
-        text-decoration: none;
-        font-weight: 700;
-        font-size: 1.05rem;
-        transition: all 0.3s ease;
-    }
-    
-    .btn-view {
-        background: #0a5c36;
-        color: white;
-    }
-    
-    .btn-view:hover {
-        background: #1abc9c;
-        transform: scale(1.02);
-    }
-    
-    .btn-edit {
-        background: transparent;
-        color: #0a5c36;
-        border: 2px solid #0a5c36;
-    }
-    
-    .btn-edit:hover {
-        background: #0a5c36;
-        color: white;
-    }
-    
-    .btn-delete {
-        background: transparent;
-        color: #e74c3c;
-        border: 2px solid #e74c3c;
-        flex: 0.3;
-    }
-    
-    .btn-delete:hover {
-        background: #e74c3c;
-        color: white;
-    }
-    
-    .empty-state {
-        background: white;
-        border-radius: 15px;
-        padding: 80px 40px;
-        text-align: center;
-        box-shadow: 0 10px 25px rgba(10, 92, 54, 0.1);
-        border: 3px solid #2a2a2a;
-    }
-    
-    .empty-state i {
-        font-size: 5rem;
-        color: rgba(10, 92, 54, 0.2);
-        margin-bottom: 20px;
-    }
-    
-    .empty-state h3 {
-        color: #000;
-        font-size: 1.6rem;
-        margin-bottom: 10px;
-        font-weight: 800;
-    }
-    
-    .empty-state p {
-        color: #666;
-        font-size: 1.1rem;
-        font-weight: 700;
-        margin-bottom: 30px;
-    }
-    
-    .filter-controls {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin-bottom: 25px;
-        flex-wrap: wrap;
-    }
-    
-    .search-input, .filter-select {
-        padding: 12px 15px;
-        background: #1a1a1a;
-        border: 2px solid #2a2a2a;
-        border-radius: 12px;
-        color: white;
-        font-size: 0.95rem;
-        outline: none;
-        transition: all 0.3s ease;
-    }
-    
-    .search-input {
-        padding-left: 40px;
-        width: 250px;
-    }
-    
-    .filter-select {
-        padding-left: 40px;
-        cursor: pointer;
-        appearance: none;
-        -webkit-appearance: none;
-        min-width: 180px;
-    }
-    
-    .search-wrapper, .filter-wrapper {
-        position: relative;
-    }
-    
-    .search-wrapper i, .filter-wrapper i {
-        position: absolute;
-        left: 15px;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #d4af37;
-        pointer-events: none;
-    }
-    
-    @media (max-width: 768px) {
-        .classrooms-grid {
-            grid-template-columns: 1fr;
-        }
-        
-        .search-input, .filter-select {
-            width: 100%;
-        }
-        
-        .welcome-banner {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-        
-        .btn-create {
-            width: 100%;
-            justify-content: center;
-        }
-        
-        .classroom-stats {
-            grid-template-columns: repeat(2, 1fr);
-        }
-    }
-</style>
+@php
+    $totalClasses     = $classrooms->count();
+    $totalStudents    = (int) $classrooms->sum('students_count');
+    $totalAssignments = (int) $classrooms->sum('assignments_count');
+    $totalPending     = (int) $classrooms->sum('pending_assignments_count');
+@endphp
 
-<!-- Welcome Banner -->
-<div class="welcome-banner">
-    <div class="welcome-content">
-        <h1><i class="fas fa-chalkboard-teacher"></i> My Classrooms</h1>
-        <p>Create and manage virtual classrooms for your Tajweed students</p>
-    </div>
-    
-    <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
-        @if($classrooms->count() > 0)
-            <!-- Search and Filter Controls -->
-            <div class="filter-controls" style="margin-bottom: 0;">
-                <div class="search-wrapper">
-                    <i class="fas fa-search"></i>
-                    <input 
-                        type="text" 
-                        id="classroomSearch" 
-                        class="search-input"
-                        placeholder="Search classrooms..."
-                        onkeyup="filterClassrooms()"
-                    >
-                </div>
-                
-                <div class="filter-wrapper">
-                    <i class="fas fa-filter"></i>
-                    <select id="classroomSort" class="filter-select" onchange="sortClassrooms()">
-                        <option value="newest">Newest First</option>
-                        <option value="oldest">Oldest First</option>
-                        <option value="students">Most Students</option>
-                        <option value="assignments">Most Assignments</option>
+<div class="classes-page">
+
+    {{-- Page header --}}
+    <header class="cls-header">
+        <div>
+            <span class="cls-eyebrow">Classroom management</span>
+            <h1 class="cls-title">My Classrooms</h1>
+            <p class="cls-subtitle">Create, organize, and track your Tajweed classes from one place.</p>
+        </div>
+        <a href="{{ route('classroom.create') }}" class="cls-btn cls-btn--primary">
+            <i class="fas fa-plus"></i> New classroom
+        </a>
+    </header>
+
+    {{-- Overview metrics --}}
+    <section class="cls-metrics" aria-label="Classroom overview">
+        <article class="cls-metric">
+            <span class="cls-metric-icon"><i class="fas fa-chalkboard"></i></span>
+            <div class="cls-metric-body">
+                <span class="cls-metric-value">{{ $totalClasses }}</span>
+                <span class="cls-metric-label">Total classes</span>
+            </div>
+        </article>
+        <article class="cls-metric">
+            <span class="cls-metric-icon"><i class="fas fa-users"></i></span>
+            <div class="cls-metric-body">
+                <span class="cls-metric-value">{{ $totalStudents }}</span>
+                <span class="cls-metric-label">Students enrolled</span>
+            </div>
+        </article>
+        <article class="cls-metric">
+            <span class="cls-metric-icon"><i class="fas fa-list-check"></i></span>
+            <div class="cls-metric-body">
+                <span class="cls-metric-value">{{ $totalAssignments }}</span>
+                <span class="cls-metric-label">Assignments</span>
+            </div>
+        </article>
+        <article class="cls-metric">
+            <span class="cls-metric-icon"><i class="fas fa-hourglass-half"></i></span>
+            <div class="cls-metric-body">
+                <span class="cls-metric-value">{{ $totalPending }}</span>
+                <span class="cls-metric-label">Pending reviews</span>
+            </div>
+        </article>
+    </section>
+
+    @if($totalClasses > 0)
+        {{-- Toolbar --}}
+        <div class="cls-toolbar">
+            <div class="cls-search">
+                <i class="fas fa-magnifying-glass"></i>
+                <input type="search" id="classroomSearch" class="cls-input"
+                       placeholder="Search classrooms..." oninput="clsFilter()" autocomplete="off">
+            </div>
+            <div class="cls-toolbar-right">
+                <span class="cls-count"><strong id="classCount">{{ $totalClasses }}</strong> classrooms</span>
+                <div class="cls-sort">
+                    <i class="fas fa-arrow-down-wide-short cls-sort-icon"></i>
+                    <select id="classroomSort" class="cls-select" onchange="clsSort()">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="students">Most students</option>
+                        <option value="assignments">Most assignments</option>
                     </select>
+                    <i class="fas fa-chevron-down cls-sort-chevron"></i>
                 </div>
             </div>
-        @endif
-        
-        <a href="{{ route('classroom.create') }}" class="btn-create">
-            <i class="fas fa-plus-circle"></i> Create New Class
-        </a>
-    </div>
+        </div>
+
+        {{-- Classroom cards --}}
+        <div class="cls-grid" id="classroomsContainer">
+            @foreach($classrooms as $classroom)
+                <article class="cls-card"
+                         data-name="{{ strtolower($classroom->class_name) }}"
+                         data-description="{{ strtolower($classroom->description ?? '') }}"
+                         data-created="{{ $classroom->created_at }}"
+                         data-students="{{ (int) ($classroom->students_count ?? 0) }}"
+                         data-assignments="{{ (int) ($classroom->assignments_count ?? 0) }}">
+
+                    <div class="cls-card-head">
+                        <span class="cls-card-icon"><i class="fas fa-book-open"></i></span>
+                        <div class="cls-card-heading">
+                            <h2 class="cls-card-title">{{ $classroom->class_name }}</h2>
+                            <p class="cls-card-desc">{{ $classroom->description ?: 'No description provided yet.' }}</p>
+                        </div>
+                    </div>
+
+                    <div class="cls-code">
+                        <span class="cls-code-label"><i class="fas fa-key"></i> Access code</span>
+                        <div class="cls-code-row">
+                            <span class="cls-code-value" id="code-{{ $classroom->id }}">••••••</span>
+                            <span hidden id="real-code-{{ $classroom->id }}">{{ $classroom->access_code }}</span>
+                            <button type="button" class="cls-code-toggle"
+                                    aria-label="Toggle access code"
+                                    onclick="clsToggleCode({{ $classroom->id }})">
+                                <i class="fas fa-eye" id="icon-{{ $classroom->id }}"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="cls-stats">
+                        <div class="cls-stat">
+                            <span class="cls-stat-label">Students</span>
+                            <span class="cls-stat-value cls-stat-value--gold">{{ $classroom->students_count ?? 0 }}</span>
+                        </div>
+                        <div class="cls-stat">
+                            <span class="cls-stat-label">Assignments</span>
+                            <span class="cls-stat-value">{{ $classroom->assignments_count ?? 0 }}</span>
+                        </div>
+                        <div class="cls-stat">
+                            <span class="cls-stat-label">Pending</span>
+                            <span class="cls-stat-value cls-stat-value--warn">{{ $classroom->pending_assignments_count ?? 0 }}</span>
+                        </div>
+                        <div class="cls-stat">
+                            <span class="cls-stat-label">Completed</span>
+                            <span class="cls-stat-value cls-stat-value--mint">{{ $classroom->completed_assignments_count ?? 0 }}</span>
+                        </div>
+                    </div>
+
+                    <div class="cls-actions">
+                        <a href="{{ route('classroom.show', $classroom->id) }}" class="cls-btn cls-btn--primary">
+                            <i class="fas fa-arrow-up-right-from-square"></i> Open
+                        </a>
+                        <a href="{{ route('classroom.edit', $classroom->id) }}" class="cls-btn cls-btn--ghost">
+                            <i class="fas fa-pen"></i> Edit
+                        </a>
+                        <form action="{{ route('classroom.destroy', $classroom->id) }}" method="POST"
+                              onsubmit="return confirm('Delete this classroom? This cannot be undone.');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="cls-btn cls-btn--danger" aria-label="Delete classroom">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                </article>
+            @endforeach
+        </div>
+
+        <div class="cls-noresults" id="clsNoResults" hidden>
+            <i class="fas fa-magnifying-glass"></i>
+            No classrooms match your search.
+        </div>
+    @else
+        {{-- Empty state --}}
+        <div class="cls-empty">
+            <span class="cls-empty-icon"><i class="fas fa-chalkboard"></i></span>
+            <h2 class="cls-empty-title">No classrooms yet</h2>
+            <p class="cls-empty-text">Create your first classroom to start inviting students and assigning Tajweed lessons.</p>
+            <a href="{{ route('classroom.create') }}" class="cls-btn cls-btn--primary">
+                <i class="fas fa-plus"></i> Create your first classroom
+            </a>
+        </div>
+    @endif
 </div>
 
-@if($classrooms->count() > 0)
-    <div class="classrooms-grid" id="classroomsContainer">
-        @foreach($classrooms as $classroom)
-            <div class="classroom-card" 
-                 data-name="{{ strtolower($classroom->class_name) }}"
-                 data-description="{{ strtolower($classroom->description ?? '') }}"
-                 data-created="{{ $classroom->created_at }}"
-                 data-students="{{ $classroom->students_count ?? 0 }}"
-                 data-assignments="{{ $classroom->assignments_count ?? 0 }}">
-                <div class="classroom-header">
-                    <div class="classroom-icon">
-                        <i class="fas fa-book-quran"></i>
-                    </div>
-                    <div class="classroom-info">
-                        <h3 class="classroom-title">{{ $classroom->class_name }}</h3>
-                        <p class="classroom-description">{{ Str::limit($classroom->description ?? 'No description provided', 80) }}</p>
-                    </div>
-                </div>
-                
-                <!-- Access Code -->
-                <div class="access-code-section">
-                    <div class="access-code-label">
-                        <i class="fas fa-key"></i> Access Code
-                    </div>
-                    <div class="access-code-display">
-                        <span class="code-value" id="code-{{ $classroom->id }}">••••••</span>
-                        <span style="display: none;" id="real-code-{{ $classroom->id }}">{{ $classroom->access_code }}</span>
-                        <button class="toggle-code-btn" onclick="toggleCode({{ $classroom->id }})">
-                            <i class="fas fa-eye" id="icon-{{ $classroom->id }}"></i>
-                        </button>
-                    </div>
-                </div>
-                
-                <!-- Stats -->
-                <div class="classroom-stats">
-                    <div class="stat-box">
-                        <div class="stat-box-label">Students</div>
-                        <div class="stat-box-value">{{ $classroom->students_count ?? 0 }}</div>
-                    </div>
-                    <div class="stat-box">
-                        <div class="stat-box-label">Assignments</div>
-                        <div class="stat-box-value">{{ $classroom->assignments_count ?? 0 }}</div>
-                    </div>
-                    <div class="stat-box">
-                        <div class="stat-box-label">Pending</div>
-                        <div class="stat-box-value pending">{{ $classroom->pending_assignments_count ?? 0 }}</div>
-                    </div>
-                    <div class="stat-box">
-                        <div class="stat-box-label">Completed</div>
-                        <div class="stat-box-value completed">{{ $classroom->completed_assignments_count ?? 0 }}</div>
-                    </div>
-                </div>
-                
-                <!-- Actions -->
-                <div class="classroom-actions">
-                    <a href="{{ route('classroom.show', $classroom->id) }}" class="btn-action btn-view">
-                        <i class="fas fa-eye"></i> View
-                    </a>
-                    <a href="{{ route('classroom.edit', $classroom->id) }}" class="btn-action btn-edit">
-                        <i class="fas fa-edit"></i> Edit
-                    </a>
-                    <form action="{{ route('classroom.destroy', $classroom->id) }}" method="POST" style="flex: 0.3; display: contents;" onsubmit="return confirm('Are you sure you want to delete this classroom? This action cannot be undone.');">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn-action btn-delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        @endforeach
-    </div>
-@else
-    <div class="empty-state">
-        <i class="fas fa-chalkboard"></i>
-        <h3>No Classrooms Yet</h3>
-        <p>Create your first classroom to start teaching and managing students</p>
-        <a href="{{ route('classroom.create') }}" class="btn-create">
-            <i class="fas fa-plus-circle"></i> Create Your First Classroom
-        </a>
-    </div>
-@endif
-
 <script>
-    function toggleCode(classroomId) {
-        const codeElement = document.getElementById('code-' + classroomId);
-        const realCode = document.getElementById('real-code-' + classroomId).textContent;
-        const icon = document.getElementById('icon-' + classroomId);
-        
-        if (codeElement.textContent === '••••••') {
-            codeElement.textContent = realCode;
-            icon.classList.remove('fa-eye');
-            icon.classList.add('fa-eye-slash');
+(function () {
+    window.clsToggleCode = function (id) {
+        const value = document.getElementById('code-' + id);
+        const real  = document.getElementById('real-code-' + id);
+        const icon  = document.getElementById('icon-' + id);
+        if (!value || !real || !icon) return;
+
+        if (value.textContent === '••••••') {
+            value.textContent = real.textContent;
+            icon.classList.replace('fa-eye', 'fa-eye-slash');
         } else {
-            codeElement.textContent = '••••••';
-            icon.classList.remove('fa-eye-slash');
-            icon.classList.add('fa-eye');
+            value.textContent = '••••••';
+            icon.classList.replace('fa-eye-slash', 'fa-eye');
         }
-    }
-    
-    function filterClassrooms() {
-        const searchInput = document.getElementById('classroomSearch').value.toLowerCase();
-        const cards = document.querySelectorAll('.classroom-card');
-        let visibleCount = 0;
-        
-        cards.forEach(card => {
-            const name = card.getAttribute('data-name');
-            const description = card.getAttribute('data-description');
-            
-            if (name.includes(searchInput) || description.includes(searchInput)) {
-                card.style.display = '';
-                visibleCount++;
-            } else {
-                card.style.display = 'none';
-            }
+    };
+
+    window.clsFilter = function () {
+        const term  = (document.getElementById('classroomSearch')?.value || '').toLowerCase().trim();
+        const cards = Array.from(document.querySelectorAll('.cls-card'));
+        let shown = 0;
+
+        cards.forEach(function (card) {
+            const match = card.dataset.name.includes(term) || card.dataset.description.includes(term);
+            card.hidden = !match;
+            if (match) shown++;
         });
-        
-        document.getElementById('classCount').textContent = visibleCount;
-    }
-    
-    function sortClassrooms() {
-        const sortValue = document.getElementById('classroomSort').value;
+
+        const counter = document.getElementById('classCount');
+        if (counter) counter.textContent = shown;
+
+        const noResults = document.getElementById('clsNoResults');
+        if (noResults) noResults.hidden = shown !== 0;
+    };
+
+    window.clsSort = function () {
+        const mode = document.getElementById('classroomSort').value;
         const container = document.getElementById('classroomsContainer');
-        const cards = Array.from(document.querySelectorAll('.classroom-card'));
-        
-        cards.sort((a, b) => {
-            switch(sortValue) {
-                case 'newest':
-                    return new Date(b.getAttribute('data-created')) - new Date(a.getAttribute('data-created'));
-                case 'oldest':
-                    return new Date(a.getAttribute('data-created')) - new Date(b.getAttribute('data-created'));
-                case 'students':
-                    return parseInt(b.getAttribute('data-students')) - parseInt(a.getAttribute('data-students'));
-                case 'assignments':
-                    return parseInt(b.getAttribute('data-assignments')) - parseInt(a.getAttribute('data-assignments'));
+        if (!container) return;
+
+        const cards = Array.from(container.querySelectorAll('.cls-card'));
+        cards.sort(function (a, b) {
+            switch (mode) {
+                case 'oldest':      return new Date(a.dataset.created) - new Date(b.dataset.created);
+                case 'students':    return Number(b.dataset.students) - Number(a.dataset.students);
+                case 'assignments': return Number(b.dataset.assignments) - Number(a.dataset.assignments);
+                default:            return new Date(b.dataset.created) - new Date(a.dataset.created);
             }
         });
-        
-        cards.forEach(card => container.appendChild(card));
-    }
+        cards.forEach(function (card) { container.appendChild(card); });
+    };
+})();
 </script>
 @endsection

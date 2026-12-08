@@ -1,0 +1,217 @@
+/* Loaded at the END of the teacher layout body so these !important rules
+   override the legacy <style> blocks and inline styles embedded in old views. */
+
+/* ---------- Inline style literal recolors ---------- */
+body.teacher-portal [style*="color: #0a5c36"],
+body.teacher-portal [style*="color:#0a5c36"],
+body.teacher-portal [style*="color: #1a1a1a"],
+body.teacher-portal [style*="color: #000"],
+body.teacher-portal [style*="color: #1a1a1a"] { color: #f4f1e8 !important; }
+
+body.teacher-portal [style*="color: #666"],
+body.teacher-portal [style*="color:#666"] { color: #98a2bb !important; }
+
+body.teacher-portal [style*="color: #d4af37"],
+body.teacher-portal [style*="border-color: #0a5c36"],
+body.teacher-portal [style*="border: 2px solid #0a5c36"],
+body.teacher-portal [style*="border: 3px solid #0a5c36"] { color: #e9b96e !important; border-color: rgba(233,185,110,.45) !important; }
+
+body.teacher-portal [style*="background: linear-gradient(135deg, #0a5c36"],
+body.teacher-portal [style*="background: linear-gradient(135deg, #0a5c36 0%"],
+body.teacher-portal [style*="background: linear-gradient(135deg, #0a5c36,"] {
+    background: linear-gradient(135deg, rgba(233,185,110,.20), rgba(10,15,28,.96)) !important;
+    border-color: rgba(233,185,110,.28) !important;
+}
+body.teacher-portal [style*="background: #0a5c36"],
+body.teacher-portal [style*="background:#0a5c36"] { background: linear-gradient(120deg,#e9b96e,#f4cf95) !important; color: #060810 !important; }
+body.teacher-portal [style*="#2a2a2a"] { border-color: rgba(233,185,110,.22) !important; }
+body.teacher-portal [style*="rgba(227, 216, 136, 0.05)"],
+body.teacher-portal [style*="rgba(31, 39, 27, 0.5)"] { background: rgba(255,255,255,.04) !important; border-color: rgba(233,185,110,.25) !important; }
+body.teacher-portal [style*="background: rgba(255, 255, 255, 0.95)"] { background: rgba(17,24,42,.96) !important; color: #e9b96e !important; }
+body.teacher-portal [style*="background: #d4af37"] { background: linear-gradient(120deg,#e9b96e,#f4cf95) !important; color: #060810 !important; border-color: #e9b96e !important; }
+/* Buttons whose hover handlers rewrite inline styles dynamically */
+body.teacher-portal a[onmouseover], body.teacher-portal button[onmouseover] {
+    background: linear-gradient(120deg,#e9b96e,#f4cf95) !important;
+    color: #060810 !important;
+    border-color: #e9b96e !important;
+}
+body.teacher-portal [style*="#e74c3c"] { color: #ff8b80 !important; border-color: rgba(255,139,128,.4) !important; }
+body.teacher-portal [style*="rgba(10, 92, 54"] { border-color: rgba(233,185,110,.18) !important; }
+
+/* JS-driven hover styles that reapply old colors */
+body.teacher-portal [style*="border-color: #0a5c36"],
+body.teacher-portal [style*="borderColor"] { border-color: rgba(233,185,110,.45) !important; }
+
+/* ---------- Classroom / welcome surfaces ---------- */
+.welcome-banner {
+    background: linear-gradient(135deg, rgba(233,185,110,.16), rgba(88,227,176,.05) 48%, rgba(139,124,246,.12)) !important;
+    border: 1px solid rgba(233,185,110,.28) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 30px 80px rgba(0,0,0,.38) !important;
+    color: #f4f1e8 !important;
+}
+.welcome-banner::before { opacity: .25 !important; }
+.welcome-content h1 { color: #f4f1e8 !important; font-family: 'Space Grotesk',sans-serif !important; font-size: clamp(1.8rem,3vw,2.4rem) !important; letter-spacing: -.05em !important; text-shadow: none !important; }
+.welcome-content p { color: #98a2bb !important; }
+
+.btn-create, body.teacher-portal a.btn-create {
+    background: linear-gradient(120deg,#e9b96e,#f4cf95) !important;
+    color: #060810 !important;
+    border: 1px solid #e9b96e !important;
+    border-radius: 11px !important;
+    box-shadow: 0 12px 30px rgba(233,185,110,.2) !important;
+    font-size: .82rem !important;
+}
+.btn-create:hover { box-shadow: 0 18px 40px rgba(233,185,110,.35) !important; }
+
+/* ---------- Classroom cards ---------- */
+.classroom-card, .class-card {
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96)) !important;
+    border: 1px solid rgba(255,255,255,.10) !important;
+    border-left: 3px solid #e9b96e !important;
+    border-radius: 20px !important;
+    box-shadow: 0 30px 80px rgba(0,0,0,.38) !important;
+    color: #f4f1e8 !important;
+}
+.classroom-card:hover, .class-card:hover { border-color: rgba(233,185,110,.45) !important; }
+.classroom-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    margin-bottom: 15px !important;
+}
+.classroom-header { border-color: rgba(255,255,255,.10) !important; }
+.classroom-icon {
+    background: linear-gradient(145deg,#e9b96e,#c98d43) !important;
+    color: #171009 !important;
+    border: 0 !important;
+    border-radius: 14px !important;
+    flex: 0 0 48px;
+}
+.classroom-title { color: #f4f1e8 !important; font-family: 'Space Grotesk',sans-serif !important; }
+.classroom-description { color: #98a2bb !important; }
+.access-code-section {
+    background: rgba(233,185,110,.07) !important;
+    border: 1px solid rgba(233,185,110,.28) !important;
+    border-radius: 13px !important;
+    padding: 12px 15px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+}
+.access-code-label { color: #98a2bb !important; }
+.code-value { color: #e9b96e !important; }
+.toggle-code-btn { background: linear-gradient(120deg,#e9b96e,#f4cf95) !important; color: #060810 !important; border: 0 !important; border-radius: 9px !important; }
+.classroom-stats {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 12px !important;
+    margin: 15px 0 !important;
+    padding: 15px 0 !important;
+    border-top: 1px solid rgba(233,185,110,.18) !important;
+    border-bottom: 1px solid rgba(233,185,110,.18) !important;
+}
+.classroom-actions {
+    display: flex !important;
+    gap: 10px !important;
+}
+.stat-box-label { color: #98a2bb !important; }
+.stat-box-value { color: #e9b96e !important; }
+.stat-box-value.pending { color: #f4c56a !important; }
+.stat-box-value.completed { color: #58e3b0 !important; }
+.btn-action { border-radius: 10px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 8px !important; padding: 10px 14px !important; }
+.btn-view { background: linear-gradient(120deg,#e9b96e,#f4cf95) !important; color: #060810 !important; }
+.btn-view:hover { box-shadow: 0 12px 28px rgba(233,185,110,.25) !important; }
+.btn-edit { background: rgba(255,255,255,.04) !important; color: #e9b96e !important; border: 1px solid rgba(233,185,110,.4) !important; }
+.btn-edit:hover { background: rgba(233,185,110,.14) !important; color: #f6d9a8 !important; }
+.btn-delete { background: rgba(255,139,128,.08) !important; color: #ff8b80 !important; border: 1px solid rgba(255,139,128,.35) !important; }
+.btn-delete:hover { background: rgba(255,139,128,.18) !important; color: #ff8b80 !important; }
+.classrooms-grid { gap: 18px !important; }
+.filter-controls, .filter-wrapper, .search-wrapper { border-color: rgba(255,255,255,.10) !important; }
+.filter-select, .search-input, body.teacher-portal input.search-input {
+    background: rgba(5,8,16,.72) !important; color: #f4f1e8 !important;
+    border: 1px solid rgba(255,255,255,.10) !important; border-radius: 11px !important;
+}
+
+/* ---------- Students page ---------- */
+.student-card {
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96)) !important;
+    border: 1px solid rgba(255,255,255,.10) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 30px 80px rgba(0,0,0,.38) !important;
+    color: #f4f1e8 !important;
+}
+.student-avatar { background: linear-gradient(135deg,#e9b96e,#58e3b0) !important; color: #060810 !important; border-radius: 13px !important; }
+.student-name { color: #f4f1e8 !important; }
+.student-info-text { color: #98a2bb !important; }
+.empty-state, .empty-state-title, .empty-state-text { color: #98a2bb !important; background: transparent !important; }
+.empty-state-icon { opacity: .8 !important; filter: grayscale(.3) sepia(.4) hue-rotate(350deg) !important; }
+
+/* ---------- Materials page ---------- */
+.category-filters, .filter-buttons { border-color: rgba(255,255,255,.10) !important; }
+.filter-btn, .view-toggle-btn {
+    background: rgba(255,255,255,.04) !important; color: #98a2bb !important;
+    border: 1px solid rgba(255,255,255,.10) !important; border-radius: 999px !important;
+}
+.filter-btn.active, .view-toggle-btn.active, .filter-btn[class*="active"] {
+    background: #e9b96e !important; color: #060810 !important; border-color: #e9b96e !important;
+}
+.filter-badge { color: #98a2bb !important; }
+.category-icon { background: rgba(233,185,110,.12) !important; color: #e9b96e !important; border-radius: 12px !important; }
+.material-card, .item-card, .result-card, .section-card {
+    background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96)) !important;
+    border: 1px solid rgba(255,255,255,.10) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 30px 80px rgba(0,0,0,.38) !important;
+    color: #f4f1e8 !important;
+}
+.material-card:hover, .item-card:hover, .result-card:hover { border-color: rgba(233,185,110,.45) !important; }
+.material-thumbnail { background: linear-gradient(135deg,rgba(233,185,110,.20),rgba(10,15,28,.96)) !important; }
+.material-content { color: #f4f1e8 !important; }
+.material-content h3, .material-content h4, .item-header, .item-number { color: #f4f1e8 !important; }
+.material-content p, .material-content small { color: #98a2bb !important; }
+
+/* Material create / edit form surfaces */
+.create-container, .compact-grid, .form-row, .form-group { color: #f4f1e8 !important; }
+body.teacher-portal .form-control,
+body.teacher-portal input.form-control,
+body.teacher-portal select.form-control,
+body.teacher-portal textarea.form-control {
+    background: rgba(5,8,16,.72) !important; color: #f4f1e8 !important;
+    border: 1px solid rgba(255,255,255,.10) !important; border-radius: 11px !important;
+}
+body.teacher-portal .form-control:focus { border-color: #e9b96e !important; box-shadow: 0 0 0 3px rgba(233,185,110,.12) !important; }
+.btn-primary, .btn-search { background: linear-gradient(120deg,#e9b96e,#f4cf95) !important; color: #060810 !important; border-color: #e9b96e !important; border-radius: 10px !important; }
+.btn-secondary { background: rgba(255,255,255,.04) !important; color: #f4f1e8 !important; border-color: rgba(255,255,255,.10) !important; border-radius: 10px !important; }
+.btn-danger { background: rgba(255,139,128,.08) !important; color: #ff8b80 !important; border-color: rgba(255,139,128,.35) !important; border-radius: 10px !important; }
+.category-pill, .category-selector, .radio-group, .radio-option {
+    background: rgba(255,255,255,.04) !important; border: 1px solid rgba(255,255,255,.10) !important;
+    border-radius: 12px !important; color: #f4f1e8 !important;
+}
+.category-pill:has(input:checked), .category-selector:has(input:checked), .radio-option:has(input:checked) {
+    background: rgba(233,185,110,.12) !important; border-color: #e9b96e !important;
+}
+.file-name, .remove-btn { color: #98a2bb !important; }
+.remove-btn { color: #ff8b80 !important; }
+.preview-modal, .image-modal { background: rgba(4,7,14,.88) !important; backdrop-filter: blur(10px) !important; }
+.preview-content, .modal-content-img { background: #11182a !important; border: 1px solid rgba(233,185,110,.28) !important; border-radius: 16px !important; }
+.preview-close, .modal-close { background: rgba(255,255,255,.06) !important; color: #f4f1e8 !important; border: 1px solid rgba(255,255,255,.10) !important; border-radius: 10px !important; }
+.custom-alert { border-radius: 12px !important; }
+.search-card { background: linear-gradient(150deg,rgba(17,24,42,.96),rgba(9,13,24,.96)) !important; border: 1px solid rgba(233,185,110,.28) !important; }
+.results-grid { gap: 14px !important; }
+.section-header { border-color: rgba(255,255,255,.10) !important; }
+
+/* Material show page */
+.material-container, .material-column, .column-header, .resource-item { background: rgba(255,255,255,.035) !important; border-color: rgba(255,255,255,.10) !important; border-radius: 12px !important; color: #f4f1e8 !important; }
+.info-label, .info-value, .column-header { color: #98a2bb !important; }
+.info-value { color: #f4f1e8 !important; }
+.resource-type-badge, .badge-file, .badge-image, .badge-url, .badge-youtube {
+    background: rgba(233,185,110,.12) !important; color: #e9b96e !important;
+    border: 1px solid rgba(233,185,110,.3) !important; border-radius: 999px !important;
+}
+
+/* ---------- Generic text inside content ---------- */
+body.teacher-portal .content-card h1, body.teacher-portal .content-card h2,
+body.teacher-portal .content-card h3, body.teacher-portal .content-card h4,
+body.teacher-portal .card-title { color: #f4f1e8 !important; font-family: 'Space Grotesk',sans-serif !important; }
+body.teacher-portal label { color: #f4f1e8 !important; }
