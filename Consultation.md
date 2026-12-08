@@ -1,6 +1,6 @@
 # FYP Consultation Notes — SawtulTajweed
 
-## 1. Questions you should ask your lecturer
+## 1. Questions 
 
 ### Confirm scope and expected FYP output
 1. **Is the intended FYP to check recitation accuracy only, full Tajweed correctness, memorization, teacher grading, or all of these?**
