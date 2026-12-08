@@ -3,14 +3,21 @@
 @section('title', 'Login')
 
 @section('modal-content')
-<h2 style="text-align: center; margin-bottom: 30px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Login to SawtulTajweed</h2>
+<div class="form-head">
+    <span class="eyebrow">Welcome back</span>
+    <h2 class="form-title">Continue your <span class="grad">recitation.</span></h2>
+    <p class="form-sub">Sign in to pick up right where your last verse left off.</p>
+</div>
 
 <form method="POST" action="{{ route('login') }}">
     @csrf
 
     <div class="form-group">
-        <label for="email">Email Address</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus>
+        <label for="email">Email address</label>
+        <div class="input-wrap">
+            <i class="fas fa-envelope input-icon"></i>
+            <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus placeholder="you@example.com">
+        </div>
         @error('email')
             <div class="error-message">{{ $message }}</div>
         @enderror
@@ -18,24 +25,31 @@
 
     <div class="form-group">
         <label for="password">Password</label>
-        <input id="password" type="password" name="password" required autocomplete="current-password">
+        <div class="input-wrap">
+            <i class="fas fa-lock input-icon"></i>
+            <input id="password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••">
+        </div>
         @error('password')
             <div class="error-message">{{ $message }}</div>
         @enderror
     </div>
 
-    <div class="remember-group" style="display: flex; align-items: center; gap: 10px; margin-bottom: 25px;">
-        <input type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }} style="width: 20px; height: 20px; cursor: pointer; accent-color: var(--primary-green);">
-        <label for="remember" style="margin-bottom: 0; cursor: pointer;">Remember Me</label>
+    <div class="form-row">
+        <label class="check" for="remember">
+            <input type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
+            Remember me
+        </label>
+        @if (Route::has('password.request'))
+            <a href="{{ route('password.request') }}">Forgot password?</a>
+        @endif
     </div>
 
-    <button type="submit" class="submit-btn">Login</button>
+    <button type="submit" class="submit-btn">Sign in <i class="fas fa-arrow-right"></i></button>
 </form>
 
+<div class="divider"><span>new here?</span></div>
+
 <div class="form-footer">
-    @if (Route::has('password.request'))
-        <p style="margin-bottom: 10px;"><a href="{{ route('password.request') }}">Forgot Your Password?</a></p>
-    @endif
-    <p>Don't have an account? <a href="{{ route('register') }}">Register here</a></p>
+    <p>Create a free account — <a href="{{ route('register') }}">Register <i class="fas fa-arrow-up-right-from-square"></i></a></p>
 </div>
 @endsection

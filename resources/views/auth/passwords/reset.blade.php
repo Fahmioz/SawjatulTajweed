@@ -3,9 +3,11 @@
 @section('title', 'Set New Password')
 
 @section('modal-content')
-<h2 style="text-align: center; margin-bottom: 18px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Set New Password</h2>
-
-<p style="text-align: center; margin-bottom: 20px; color: #555; font-family: 'El Messiri', sans-serif;">Create a new password for your SawtulTajweed account.</p>
+<div class="form-head">
+    <span class="eyebrow">Almost there</span>
+    <h2 class="form-title">Set a new <span class="grad">password.</span></h2>
+    <p class="form-sub">Choose a fresh password for your SawtulTajweed account.</p>
+</div>
 
 <form method="POST" action="{{ route('password.update') }}">
     @csrf

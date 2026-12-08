@@ -3,7 +3,11 @@
 @section('title', 'Register')
 
 @section('modal-content')
-<h2 style="text-align: center; margin-bottom: 30px; color: var(--primary-green); font-family: 'Reem Kufi Fun', sans-serif; font-size: 2rem;">Join SawtulTajweed</h2>
+<div class="form-head">
+    <span class="eyebrow">Start your journey</span>
+    <h2 class="form-title">Join <span class="grad">SawtulTajweed.</span></h2>
+    <p class="form-sub">Create your free account and find your voice in every verse.</p>
+</div>
 
 <form method="POST" action="{{ route('register') }}">
     @csrf
