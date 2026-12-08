@@ -12,6 +12,7 @@
         :root {
             --ink: #060810;
             --ink-2: #0b1020;
+            --ink-3: #11101a;
             --paper: #f4f1e8;
             --gold: #e9b96e;
             --gold-soft: #f6d9a8;
@@ -22,7 +23,7 @@
         }
 
         * { box-sizing: border-box; }
-        html { scroll-behavior: smooth; }
+        html { overflow-x: hidden; }
         body[data-landing] {
             margin: 0;
             background: var(--ink);
@@ -43,6 +44,8 @@
                 radial-gradient(700px 500px at 50% 95%, rgba(233, 185, 110, .07), transparent 65%);
         }
         .content { position: relative; z-index: 1; }
+        #smooth-wrapper { position: relative; z-index: 1; }
+        #smooth-content { width: 100%; }
 
         /* ---------- NAV ---------- */
         .nav-wrap { position: fixed; top: 0; left: 0; right: 0; z-index: 50; padding: 18px 24px; }
@@ -74,8 +77,20 @@
         }
         .btn-gold:hover { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(233,185,110,.4); }
 
+        /* ---------- Magnetic button (GSAP overwrite demo) ---------- */
+        .mag-zone {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 60px; margin: -60px; cursor: pointer;
+        }
+        .btn-magnetic { will-change: transform; transition: none !important; }
+        .btn-magnetic:hover { transform: none; box-shadow: 0 18px 40px rgba(233,185,110,.4); }
+        .btn-label {
+            display: inline-flex; align-items: center; gap: 9px;
+            will-change: transform; pointer-events: none;
+        }
+
         /* ---------- HERO ---------- */
-        .hero { position: relative; min-height: 100vh; display: flex; align-items: center; overflow: hidden; padding: 130px 24px 90px; }
+        .hero { position: relative; min-height: 100vh; display: flex; align-items: center; overflow: hidden; padding: 130px 0 90px; background-color: var(--ink); }
         .hero-grid {
             position: absolute; inset: 0; opacity: .35;
             background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
@@ -156,20 +171,34 @@
         .wave-bar { width: 4px; height: 100%; border-radius: 4px; background: linear-gradient(var(--gold), var(--mint)); transform-origin: bottom; }
 
         /* ---------- MARQUEE ---------- */
-        .marquee { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(255,255,255,.02); overflow: hidden; padding: 20px 0; }
+        .marquee { border-top: none; border-bottom: none; background-color: var(--ink); background-image: none; overflow: hidden; padding: 20px 0; }
         .marquee-track { display: flex; gap: 46px; width: max-content; animation: marquee 28s linear infinite; }
         .marquee span { font-family: 'Amiri', serif; font-size: 1.2rem; color: rgba(244,241,232,.55); white-space: nowrap; }
         .marquee span b { color: var(--gold); font-family: 'Inter', sans-serif; font-size: .7rem; letter-spacing: .2em; margin: 0 18px; }
         @keyframes marquee { to { transform: translateX(-50%); } }
 
         /* ---------- STATEMENT ---------- */
-        .section { max-width: 1240px; margin: auto; padding: 130px 24px; }
+        .section { position: relative; width: 100%; max-width: none; margin: 0; padding: 130px 0; background-color: var(--ink); }
+        .section-inner { width: 100%; max-width: 1240px; margin: 0 auto; padding-inline: 24px; }
         .section-tag { color: var(--mint); font-size: .68rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
         .statement { font-family: 'Space Grotesk', sans-serif; font-size: clamp(2rem, 5vw, 4.6rem); line-height: 1.12; letter-spacing: -.055em; font-weight: 600; }
+        .statement-cursor-tilt { transform-style: preserve-3d; will-change: transform; }
         .statement .accent-word { color: rgba(244,241,232,.35); }
-        .statement-note { max-width: 500px; margin-top: 30px; color: var(--muted); line-height: 1.8; font-size: .95rem; }
+        .statement-note { max-width: 560px; margin-top: 36px; color: var(--muted); line-height: 1.85; font-size: .95rem; letter-spacing: normal; font-weight: 400; }
+
+        /* ---------- MOTION PATH WAYPOINTS ---------- */
+        .motion-path-waypoint {
+            position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+        }
+        .motion-path-waypoint__dot {
+            position: absolute; left: 0; top: 0; width: 10px; height: 10px; margin: -5px;
+            border-radius: 50%; background: var(--gold); box-shadow: 0 0 18px rgba(233,185,110,.45);
+            opacity: .42; will-change: transform;
+        }
 
         /* ---------- FEATURES ---------- */
+        #features { background-color: var(--ink); }
+        #features ~ *, footer { background-color: var(--ink); }
         .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 60px; }
         .tilt-card {
             position: relative; padding: 36px 30px 34px; min-height: 290px; border-radius: 24px; overflow: hidden;
@@ -190,8 +219,9 @@
         .tilt-card .num { position: absolute; top: 24px; right: 28px; font-family: 'Space Grotesk'; font-size: 3.2rem; font-weight: 700; color: rgba(255,255,255,.05); }
 
         /* ---------- STEPS (CARD DEALER DECK) ---------- */
-        .steps-section { position: relative; height: 100vh; overflow: hidden; background: linear-gradient(180deg, var(--ink), var(--ink-2)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        .steps-section { position: relative; height: 100vh; overflow: hidden; background-color: var(--ink); background-image: none; border-top: none; border-bottom: none; }
         .steps-head { position: absolute; top: 52px; left: 24px; right: 24px; z-index: 3; max-width: 1240px; margin: auto; text-align: center; }
+        .steps-head.section-inner { width: auto; left: 0; right: 0; }
         .steps-head .section-tag { display: inline-block; margin-bottom: 12px; }
         .steps-head h2 { font-size: clamp(1.8rem, 3vw, 2.8rem); letter-spacing: -.05em; }
         .steps-track { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -216,24 +246,23 @@
         .stat .label { color: var(--muted); font-size: .75rem; margin-top: 8px; }
 
         /* ---------- QUOTE ---------- */
-        .quote-section { position: relative; padding: 150px 24px; text-align: center; overflow: hidden; border-top: 1px solid var(--line); }
-        .quote-section::before { content: ''; position: absolute; inset: 0; background: radial-gradient(700px 400px at 50% 50%, rgba(139,124,246,.14), transparent 70%); }
+        .quote-section { position: relative; width: 100%; padding: 150px 0; text-align: center; overflow: hidden; border-top: none; background-color: var(--ink); }
+        .quote-section::before { content: none; background: none; }
         .quote-arabic { position: relative; font-size: clamp(2.4rem, 7vw, 6rem); line-height: 1.7; color: var(--paper); }
         .quote-caption { position: relative; margin-top: 26px; color: var(--muted); font-size: .8rem; letter-spacing: .18em; text-transform: uppercase; }
 
         /* ---------- CTA ---------- */
-        .cta-wrap { max-width: 1240px; margin: 0 auto 120px; padding: 0 24px; }
         .cta {
-            position: relative; overflow: hidden; padding: 80px 40px; border-radius: 34px; text-align: center;
-            background: linear-gradient(135deg, rgba(233,185,110,.14), rgba(88,227,176,.08) 50%, rgba(139,124,246,.14));
-            border: 1px solid rgba(233,185,110,.25);
+            position: relative; width: 100%; overflow: hidden; padding: 80px 0; margin-bottom: 120px; text-align: center;
+            background-color: var(--ink); border-top: none; border-bottom: none;
         }
+        .cta > .section-inner { position: relative; z-index: 1; }
         .cta h2 { font-size: clamp(2.2rem, 5vw, 4.4rem); letter-spacing: -.06em; line-height: 1.05; }
         .cta p { color: var(--muted); max-width: 520px; margin: 22px auto 32px; line-height: 1.8; }
         .pulse-ring { position: absolute; width: 420px; height: 420px; border-radius: 50%; border: 1px solid rgba(233,185,110,.18); top: 50%; left: 50%; transform: translate(-50%,-50%); animation: pulse 4s infinite ease-out; }
         @keyframes pulse { 0% { transform: translate(-50%,-50%) scale(.6); opacity: .8;} 100% { transform: translate(-50%,-50%) scale(1.5); opacity: 0;} }
 
-        footer { border-top: 1px solid var(--line); padding: 36px 24px; color: var(--muted); font-size: .78rem; }
+        footer { border-top: none; padding: 36px 24px; color: var(--muted); font-size: .78rem; }
         footer > div { max-width: 1240px; margin: auto; display: flex; justify-content: space-between; gap: 20px; align-items: center; }
         footer b { color: var(--paper); font-family: 'Space Grotesk'; }
 
@@ -284,9 +313,9 @@
 
             .stats { grid-template-columns: 1fr 1fr; }
             .stat { padding: 28px 14px; border-radius: 18px; }
-            .quote-section { padding: 90px 24px; }
-            .cta-wrap { margin-bottom: 80px; }
-            .cta { padding: 50px 26px; border-radius: 26px; }
+            .quote-section { padding: 90px 0; }
+            .cta { padding: 50px 0; margin-bottom: 80px; }
+            .cta > .section-inner { padding-inline: 26px; }
             footer > div { flex-direction: column; align-items: flex-start; gap: 10px; }
         }
         @media (max-width: 560px) {
@@ -318,29 +347,32 @@
 <body data-landing>
     @include('partials.page-loader')
     <div class="page-glow"></div>
-    <div class="content">
-        <div class="nav-wrap">
-            <nav class="nav-shell">
-                <a class="brand" href="{{ url('/') }}">
-                    <span class="brand-mark"><i class="fas fa-book-quran"></i></span>
-                    SawtulTajweed <small>recite with intention</small>
-                </a>
-                <div class="nav-links">
-                    <a href="#method">The method</a>
-                    <a href="#features">Features</a>
-                    <a href="#journey">Your journey</a>
-                </div>
-                <div class="nav-actions">
-                    <a class="nav-signin" href="{{ route('login') }}">Sign in</a>
-                    <a class="btn-gold" href="{{ route('register') }}">Start learning <i class="fas fa-arrow-up-right-from-square"></i></a>
-                </div>
-            </nav>
-        </div>
 
+    <div class="nav-wrap">
+        <nav class="nav-shell">
+            <a class="brand" href="{{ url('/') }}">
+                <span class="brand-mark"><i class="fas fa-book-quran"></i></span>
+                SawtulTajweed <small>recite with intention</small>
+            </a>
+            <div class="nav-links">
+                <a href="#method">The method</a>
+                <a href="#features">Features</a>
+                <a href="#journey">Your journey</a>
+            </div>
+            <div class="nav-actions">
+                <a class="nav-signin" href="{{ route('login') }}">Sign in</a>
+                <a class="btn-gold" href="{{ route('register') }}">Start learning <i class="fas fa-arrow-up-right-from-square"></i></a>
+            </div>
+        </nav>
+    </div>
+
+    <div id="smooth-wrapper">
+        <div id="smooth-content">
+            <div class="content">
         <main>
             <section class="hero">
                 <div class="hero-grid"></div>
-                <div class="hero-inner">
+                <div class="hero-inner section-inner">
                     <div class="hero-copy-wrap">
                         <span class="eyebrow">A quieter way to improve</span>
                         <h1 data-split>Make every letter count.</h1>
@@ -393,58 +425,62 @@
             </div>
 
             <section class="section statement" id="method">
-                <div class="section-tag" data-reveal>1 — The difference</div>
-                <p data-reveal style="margin:26px 0 0">
-                    Most tools tell you a number. <span class="accent-word">SawtulTajweed listens</span> to the words you actually said, shows the <span class="accent-word">exact letter</span> that slipped, and helps you <span class="accent-word">fix it</span>.
-                </p>
-                <p class="statement-note" data-reveal>No vague scores. No guesswork. Just a clear, honest picture of your recitation — built around your voice, not a generic rubric.</p>
+                <div class="section-inner statement-cursor-tilt">
+                    <div class="section-tag" data-reveal>1 — The difference</div>
+                    <p data-reveal style="margin:26px 0 0">
+                        Most tools tell you a number. <span class="accent-word">SawtulTajweed listens</span> to the words you actually said, shows the <span class="accent-word">exact letter</span> that slipped, and helps you <span class="accent-word">fix it</span>.
+                    </p>
+                    <p class="statement-note" data-reveal>No vague scores. No guesswork. Just a clear, honest picture of your recitation — built around your voice, not a generic rubric.</p>
+                </div>
             </section>
 
             <section class="section" id="features" style="padding-top:20px">
-                <div class="section-tag" data-reveal>2 — Built for real practice</div>
-                <h2 data-reveal style="font-size:clamp(2rem,4vw,3.6rem);letter-spacing:-.06em;margin-top:18px">Everything you need. Nothing you don't.</h2>
-                <div class="feature-grid" data-stagger>
-                    <article class="tilt-card">
-                        <span class="num">1</span>
-                        <div class="icon"><i class="fas fa-microphone-lines"></i></div>
-                        <h3>Your voice, understood</h3>
-                        <p>Record naturally. Speech recognition transcribes what you really recited and scores it word by word — not by guesswork.</p>
-                    </article>
-                    <article class="tilt-card">
-                        <span class="num">2</span>
-                        <div class="icon"><i class="fas fa-wave-square"></i></div>
-                        <h3>See the detail</h3>
-                        <p>Madd, Idgham and pronunciation are examined against your own recitation, with feedback that names the exact mistake.</p>
-                    </article>
-                    <article class="tilt-card">
-                        <span class="num">3</span>
-                        <div class="icon"><i class="fas fa-chart-line"></i></div>
-                        <h3>Progress you can feel</h3>
-                        <p>Watch accuracy rise session by session. Understand your patterns and know precisely what to revisit next.</p>
-                    </article>
-                    <article class="tilt-card">
-                        <span class="num">4</span>
-                        <div class="icon"><i class="fas fa-users"></i></div>
-                        <h3>Guided by teachers</h3>
-                        <p>Teachers create classes and assignments, listen to submissions and add a human touch where it matters most.</p>
-                    </article>
-                    <article class="tilt-card">
-                        <span class="num">5</span>
-                        <div class="icon"><i class="fas fa-book-open-reader"></i></div>
-                        <h3>Every surah, ready</h3>
-                        <p>Verses, tajweed-coloured text and reference audio are fetched automatically — your next lesson is always prepared.</p>
-                    </article>
-                    <article class="tilt-card">
-                        <span class="num">6</span>
-                        <div class="icon"><i class="fas fa-moon"></i></div>
-                        <h3>Practice your way</h3>
-                        <p>Free practice, memorisation tracking or teacher assignments. A calm space that fits around your day.</p>
-                    </article>
+                <div class="section-inner">
+                    <div class="section-tag" data-reveal>2 — Built for real practice</div>
+                    <h2 data-reveal style="font-size:clamp(2rem,4vw,3.6rem);letter-spacing:-.06em;margin-top:18px">Everything you need. Nothing you don't.</h2>
+                    <div class="feature-grid">
+                        <article class="tilt-card">
+                            <span class="num">1</span>
+                            <div class="icon"><i class="fas fa-microphone-lines"></i></div>
+                            <h3>Your voice, understood</h3>
+                            <p>Record naturally. Speech recognition transcribes what you really recited and scores it word by word — not by guesswork.</p>
+                        </article>
+                        <article class="tilt-card">
+                            <span class="num">2</span>
+                            <div class="icon"><i class="fas fa-wave-square"></i></div>
+                            <h3>See the detail</h3>
+                            <p>Madd, Idgham and pronunciation are examined against your own recitation, with feedback that names the exact mistake.</p>
+                        </article>
+                        <article class="tilt-card">
+                            <span class="num">3</span>
+                            <div class="icon"><i class="fas fa-chart-line"></i></div>
+                            <h3>Progress you can feel</h3>
+                            <p>Watch accuracy rise session by session. Understand your patterns and know precisely what to revisit next.</p>
+                        </article>
+                        <article class="tilt-card">
+                            <span class="num">4</span>
+                            <div class="icon"><i class="fas fa-users"></i></div>
+                            <h3>Guided by teachers</h3>
+                            <p>Teachers create classes and assignments, listen to submissions and add a human touch where it matters most.</p>
+                        </article>
+                        <article class="tilt-card">
+                            <span class="num">5</span>
+                            <div class="icon"><i class="fas fa-book-open-reader"></i></div>
+                            <h3>Every surah, ready</h3>
+                            <p>Verses, tajweed-coloured text and reference audio are fetched automatically — your next lesson is always prepared.</p>
+                        </article>
+                        <article class="tilt-card">
+                            <span class="num">6</span>
+                            <div class="icon"><i class="fas fa-moon"></i></div>
+                            <h3>Practice your way</h3>
+                            <p>Free practice, memorisation tracking or teacher assignments. A calm space that fits around your day.</p>
+                        </article>
+                    </div>
                 </div>
             </section>
 
             <section class="steps-section" id="journey">
-                <div class="steps-head">
+                <div class="steps-head section-inner">
                     <div class="section-tag">3 — The journey</div>
                     <h2>Four steps. One better recitation.</h2>
                 </div>
@@ -477,29 +513,37 @@
             </section>
 
             <section class="section">
-                <div class="section-tag" data-reveal>4 — In the numbers</div>
-                <div class="stats" data-stagger style="margin-top:40px">
-                    <div class="stat"><div class="value" data-count="114">0</div><div class="label">Surahs available</div></div>
-                    <div class="stat"><div class="value" data-count="3">0</div><div class="label">Tajweed rules analysed</div></div>
-                    <div class="stat"><div class="value" data-count="100">0</div><div class="label">Percent voice-led scoring</div></div>
-                    <div class="stat"><div class="value" data-count="1">0</div><div class="label">Voice that matters — yours</div></div>
+                <div class="section-inner">
+                    <div class="section-tag" data-reveal>4 — In the numbers</div>
+                    <div class="stats" data-stagger style="margin-top:40px">
+                        <div class="stat"><div class="value" data-count="114">0</div><div class="label">Surahs available</div></div>
+                        <div class="stat"><div class="value" data-count="3">0</div><div class="label">Tajweed rules analysed</div></div>
+                        <div class="stat"><div class="value" data-count="100">0</div><div class="label">Percent voice-led scoring</div></div>
+                        <div class="stat"><div class="value" data-count="1">0</div><div class="label">Voice that matters — yours</div></div>
+                    </div>
                 </div>
             </section>
 
             <section class="quote-section">
-                <div class="quote-arabic arabic" data-reveal>وَالتَّجويدُ حُسنُ الأداءِ وَالبيانِ</div>
-                <div class="quote-caption" data-reveal>Beauty of recitation begins with clarity</div>
+                <div class="section-inner">
+                    <div class="quote-arabic arabic">وَالتَّجْوِيدُ حُسْنُ الْأَدَاءِ وَالْبَيَانِ</div>
+                    <div class="quote-caption">Beauty of recitation begins with clarity</div>
+                </div>
             </section>
 
-            <div class="cta-wrap">
-                <section class="cta" data-reveal>
-                    <div class="pulse-ring"></div>
-                    <div class="section-tag" style="color:var(--gold)">Your next recitation starts here</div>
-                    <h2 style="margin-top:20px">Let your voice be heard.</h2>
-                    <p>Create your free account, pick a verse and hear what your recitation really sounds like.</p>
-                    <a class="btn-gold" href="{{ route('register') }}" style="font-size:.9rem;padding:16px 30px">Start practising <i class="fas fa-arrow-right"></i></a>
-                </section>
-            </div>
+            <section class="cta">
+                <div class="pulse-ring"></div>
+                <div class="section-inner">
+                    <div class="section-tag cta-tag" style="color:var(--gold)">Your next recitation starts here</div>
+                    <h2 class="cta-heading" style="margin-top:20px">Let your voice be heard.</h2>
+                    <p class="cta-copy">Create your free account, pick a verse and hear what your recitation really sounds like.</p>
+                    <div class="mag-zone" data-magnetic>
+                        <a class="btn-magnetic btn-gold" href="{{ route('register') }}" style="font-size:.9rem;padding:16px 30px">
+                            <span class="btn-label">Start practising <i class="fas fa-arrow-right"></i></span>
+                        </a>
+                    </div>
+                </div>
+            </section>
         </main>
 
         <footer>
@@ -508,6 +552,8 @@
                 <span>Practice with intention · © {{ date('Y') }} SawtulTajweed</span>
             </div>
         </footer>
+            </div>
+        </div>
     </div>
 
     @vite('resources/js/landing.js')

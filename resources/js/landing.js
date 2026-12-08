@@ -1,7 +1,10 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ScrollSmoother } from 'gsap/ScrollSmoother';
+import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
+import { SplitText } from 'gsap/SplitText';
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, ScrollSmoother, MotionPathPlugin, SplitText);
 
 document.addEventListener('DOMContentLoaded', () => {
     const page = document.querySelector('[data-landing]');
@@ -11,6 +14,33 @@ document.addEventListener('DOMContentLoaded', () => {
     // Reduced motion only softens automatic movement. Scroll-driven transitions
     // still run so the page never loses its interactive reveal behaviour.
     const m = reduced ? 0.35 : 1;
+
+    /* ---------- Smooth scrolling (GSAP ScrollSmoother, like the reference pen) ---------- */
+    const smoothWrapper = document.querySelector('#smooth-wrapper');
+    const smoothContent = document.querySelector('#smooth-content');
+    let smoother = null;
+
+    if (smoothWrapper && smoothContent) {
+        smoother = ScrollSmoother.create({
+            wrapper: smoothWrapper,
+            content: smoothContent,
+            smooth: reduced ? 0 : 1.2,
+            smoothTouch: 0,
+            effects: true,
+        });
+
+        // Route in-page anchor links through the smoother so they glide, not jump.
+        document.querySelectorAll('a[href^="#"]').forEach((link) => {
+            link.addEventListener('click', (event) => {
+                const href = link.getAttribute('href');
+                if (!href || href === '#') return;
+                const target = document.querySelector(href);
+                if (!target) return;
+                event.preventDefault();
+                smoother.scrollTo(target, true, 'top 10%');
+            });
+        });
+    }
 
     // Split display text into words so each one can rise independently.
     document.querySelectorAll('[data-split]').forEach((el) => {
@@ -127,6 +157,55 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    /* ---------- Section 2 — Built for real practice ---------- */
+    // Continuous scroll-linked parallax — NOT a one-off reveal. Progress runs from
+    // 0 (grid just entering at the bottom of the viewport) to 1 (grid leaving at the
+    // top), scrubbed straight to the scrollbar, so it follows the page in BOTH
+    // directions: scroll down and the columns drift one way, scroll back up and they
+    // reverse exactly. At the midpoint the offsets pass through zero, so when the
+    // grid is centred for reading the 3×2 layout snaps back into perfect alignment.
+    const featureGrid = document.querySelector('#features .feature-grid');
+    const featureCards = gsap.utils.toArray('#features .feature-grid > .tilt-card');
+
+    if (featureGrid && featureCards.length) {
+        const pass = {
+            trigger: featureGrid,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+            invalidateOnRefresh: true,
+        };
+
+        // The whole grid drifts as one block for a strong, unmistakable motion.
+        gsap.fromTo(featureGrid, { yPercent: 6 }, { yPercent: -6, ease: 'none', scrollTrigger: pass });
+
+        // Group cards by grid column so every column moves as one rigid piece. Cards
+        // in a column share the exact same offset, so their vertical spacing never
+        // collapses; the columns simply travel at different depths (parallax).
+        const columns = [];
+        featureCards.forEach((card) => {
+            const left = Math.round(card.getBoundingClientRect().left);
+            let column = columns.find((entry) => entry.left === left);
+            if (!column) {
+                column = { left, cards: [] };
+                columns.push(column);
+            }
+            column.cards.push(card);
+        });
+
+        const depthFactors = [1, 0.68, 0.84, 1.08, 0.76, 0.92];
+        columns.forEach((column, index) => {
+            const base = (window.innerWidth < 720 ? 34 : 110) * m;
+            const amplitude = base * depthFactors[index % depthFactors.length];
+
+            gsap.fromTo(
+                column.cards,
+                { y: amplitude },
+                { y: -amplitude, ease: 'none', scrollTrigger: pass }
+            );
+        });
+    }
+
     /* ---------- Statement word highlight ---------- */
     gsap.to('.statement .accent-word', {
         color: '#e9b96e',
@@ -139,6 +218,42 @@ document.addEventListener('DOMContentLoaded', () => {
             scrub: true,
         },
     });
+
+    /* ---------- Section 1: cursor-driven perspective tilt ---------- */
+    const statement = document.querySelector('.statement-cursor-tilt');
+    if (statement && !reduced) {
+        const maxTilt = 10;
+        const clamp = gsap.utils.clamp(-1, 1);
+        let bounds = statement.getBoundingClientRect();
+
+        gsap.set(statement, {
+            transformPerspective: 1200,
+            transformOrigin: 'center center',
+            rotationX: 0,
+            rotationY: 0,
+        });
+
+        const rotateXTo = gsap.quickTo(statement, 'rotationX', { duration: 0.45, ease: 'power3.out' });
+        const rotateYTo = gsap.quickTo(statement, 'rotationY', { duration: 0.45, ease: 'power3.out' });
+
+        const measure = () => { bounds = statement.getBoundingClientRect(); };
+        const resetTilt = () => { rotateXTo(0); rotateYTo(0); };
+
+        statement.addEventListener('pointerenter', measure);
+        statement.addEventListener('pointermove', (event) => {
+            if (event.pointerType === 'touch') return;
+            if (!bounds.width || !bounds.height) measure();
+
+            const x = clamp((event.clientX - (bounds.left + bounds.width / 2)) / (bounds.width / 2));
+            const y = clamp((event.clientY - (bounds.top + bounds.height / 2)) / (bounds.height / 2));
+
+            // Cursor toward an edge tilts that edge toward the viewer.
+            rotateXTo(-y * maxTilt);
+            rotateYTo(x * maxTilt);
+        });
+        statement.addEventListener('pointerleave', resetTilt);
+        window.addEventListener('resize', measure);
+    }
 
     /* ---------- Journey: card dealer — cards from both sides, stacked ---------- */
     const steps = document.querySelector('.steps-section');
@@ -231,6 +346,138 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    /* ---------- MotionPath Waypoints: a scroll-scrubbed path inside every section ---------- */
+    const motionPathPatterns = [
+        [[0.06, 0.22], [0.24, 0.10], [0.48, 0.30], [0.72, 0.12], [0.94, 0.34]],
+        [[0.94, 0.68], [0.72, 0.88], [0.48, 0.62], [0.24, 0.84], [0.06, 0.66]],
+        [[0.08, 0.76], [0.32, 0.44], [0.54, 0.84], [0.76, 0.48], [0.94, 0.78]],
+        [[0.92, 0.24], [0.68, 0.52], [0.46, 0.20], [0.22, 0.56], [0.08, 0.28]],
+    ];
+
+    page.querySelectorAll('section').forEach((section, sectionIndex) => {
+        if (section.querySelector('.motion-path-waypoint')) return;
+
+        const motionPathStage = document.createElement('div');
+        motionPathStage.className = 'motion-path-waypoint';
+        motionPathStage.setAttribute('aria-hidden', 'true');
+
+        const motionPathDot = document.createElement('span');
+        motionPathDot.className = 'motion-path-waypoint__dot';
+        motionPathStage.appendChild(motionPathDot);
+        section.appendChild(motionPathStage);
+
+        const pattern = motionPathPatterns[sectionIndex % motionPathPatterns.length];
+        const waypoints = [];
+        const updateWaypoints = () => {
+            const rect = section.getBoundingClientRect();
+            const width = Math.max(rect.width, 1);
+            const height = Math.max(rect.height, 1);
+            const nextWaypoints = pattern.map(([x, y]) => ({ x: x * width, y: y * height }));
+            waypoints.splice(0, waypoints.length, ...nextWaypoints);
+        };
+
+        updateWaypoints();
+
+        let motionPathTween;
+        motionPathTween = gsap.to(motionPathDot, {
+            motionPath: {
+                path: waypoints,
+                curviness: 1.5,
+                fromCurrent: false,
+                relative: false,
+            },
+            duration: 1,
+            ease: 'none',
+            scrollTrigger: {
+                trigger: section,
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: true,
+                invalidateOnRefresh: true,
+                onRefresh: () => {
+                    updateWaypoints();
+                    motionPathTween?.invalidate();
+                },
+            },
+        });
+    });
+
+    /* ---------- Quote reveal ---------- */
+    const quoteSection = document.querySelector('.quote-section');
+    if (quoteSection) {
+        // Arabic is a connected script: splitting it into individual characters
+        // breaks the letter joins and scrambles the word, so the Arabic line is
+        // revealed as one intact block instead of per-character.
+        const arabicQuote = quoteSection.querySelector('.quote-arabic');
+        if (arabicQuote) {
+            gsap.fromTo(
+                arabicQuote,
+                { opacity: 0, clipPath: 'inset(0% 0% 100% 0%)' },
+                {
+                    opacity: 1,
+                    clipPath: 'inset(0% 0% 0% 0%)',
+                    ease: 'none',
+                    scrollTrigger: {
+                        trigger: quoteSection,
+                        start: 'top 82%',
+                        end: 'center 55%',
+                        scrub: reduced ? true : 1,
+                    },
+                }
+            );
+        }
+
+        // The Latin caption can safely be split per character.
+        const caption = quoteSection.querySelector('.quote-caption');
+        if (caption) {
+            const originalVisibility = caption.style.visibility;
+            const clone = caption.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.removeAttribute('aria-label');
+            clone.setAttribute('aria-hidden', 'true');
+            clone.style.position = 'absolute';
+            clone.style.inset = '0';
+            clone.style.width = 'auto';
+            clone.style.height = 'auto';
+            clone.style.margin = '0';
+            clone.style.visibility = 'visible';
+            clone.style.pointerEvents = 'none';
+
+            caption.style.visibility = 'hidden';
+            caption.appendChild(clone);
+
+            let split;
+            const restoreOnFailure = () => {
+                try {
+                    if (split?.isSplit) split.revert();
+                } finally {
+                    clone.remove();
+                    caption.style.visibility = originalVisibility;
+                }
+            };
+
+            try {
+                split = SplitText.create(clone, { type: 'chars', aria: 'auto' });
+                gsap.from(split.chars, {
+                    x: reduced ? 0 : 90,
+                    opacity: 0,
+                    duration: reduced ? 0.45 : 0.7,
+                    ease: 'power4',
+                    stagger: reduced ? 0 : 0.03,
+                    scrollTrigger: {
+                        trigger: quoteSection,
+                        start: 'top 85%',
+                        end: 'bottom 55%',
+                        scrub: reduced ? true : 1,
+                    },
+                });
+            } catch (error) {
+                restoreOnFailure();
+                throw error;
+            }
+        }
+    }
+
     /* ---------- Quote parallax ---------- */
     gsap.to('.quote-arabic', {
         yPercent: -18,
@@ -239,4 +486,140 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('load', () => ScrollTrigger.refresh());
+    if (document.fonts?.ready) {
+        document.fonts.ready.then(() => ScrollTrigger.refresh());
+    }
+
+    /* ---------- CTA scroll animation ---------- */
+    const cta = document.querySelector('.cta');
+    if (cta && !reduced) {
+        gsap.fromTo(cta, {
+            y: 0,
+            opacity: 1,
+            scale: 1,
+        }, {
+            y: -30,
+            opacity: 1,
+            scale: 1.05,
+            ease: 'power2.inOut',
+            duration: 1.5,
+            scrollTrigger: {
+                trigger: cta,
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: 2,
+            },
+        });
+    }
+
+    /* ---------- CTA TEXT — scrubbed scroll animation (reversible, both directions) ---------- */
+    const ctaTag = cta?.querySelector('.cta-tag');
+    const ctaHeading = cta?.querySelector('.cta-heading');
+    const ctaCopy = cta?.querySelector('.cta-copy');
+
+    if (cta && ctaHeading && ctaTag && ctaCopy) {
+        // Split the headline into words so each one can flip in independently.
+        // SplitText is already registered at the top of this file.
+        const split = SplitText.create(ctaHeading, { type: 'words', aria: 'auto' });
+        gsap.set(split.words, { transformPerspective: 700, transformOrigin: '50% 100%' });
+
+        // NO `once` — scrub ties progress straight to the scrollbar, so the
+        // exact same animation plays forward scrolling down AND in reverse
+        // scrolling back up. It is not a one-time reveal.
+        const textTl = gsap.timeline({
+            scrollTrigger: {
+                trigger: cta,
+                start: 'top 90%',
+                end: 'center 40%',
+                scrub: 1,
+                invalidateOnRefresh: true,
+            },
+        });
+
+        // Softened amplitude for reduced-motion users, full power otherwise.
+        const amt = reduced ? 0.35 : 1;
+
+        textTl
+            .fromTo(ctaTag,
+                { x: -90 * amt, opacity: 0 },
+                { x: 0, opacity: 1, ease: 'power2.out', duration: 0.5 },
+                0
+            )
+            .fromTo(split.words,
+                {
+                    yPercent: 130 * amt,
+                    opacity: 0,
+                    rotationX: -85 * amt,
+                    scale: 1 - 0.2 * amt,
+                },
+                {
+                    yPercent: 0,
+                    opacity: 1,
+                    rotationX: 0,
+                    scale: 1,
+                    ease: 'power3.out',
+                    duration: 1,
+                    stagger: 0.12,
+                },
+                0.05
+            )
+            .fromTo(ctaCopy,
+                { y: 55 * amt, opacity: 0 },
+                { y: 0, opacity: 1, ease: 'power2.out', duration: 0.6 },
+                0.45
+            );
+    }
+
+    /* ---------- Magnetic button (GSAP overwrite demo pattern) ---------- */
+    const magneticStrength = 0.4;       // button pull strength
+    const magneticLabelStrength = 0.24; // text pull strength (slightly behind)
+
+    document.querySelectorAll('[data-magnetic]').forEach((zone) => {
+        const btn = zone.querySelector('.btn-magnetic');
+        const label = zone.querySelector('.btn-label');
+        if (!btn) return;
+
+        zone.addEventListener('mousemove', (e) => {
+            const rect = zone.getBoundingClientRect();
+            const x = gsap.utils.mapRange(rect.left, rect.right, -rect.width / 2, rect.width / 2, e.clientX);
+            const y = gsap.utils.mapRange(rect.top, rect.bottom, -rect.height / 2, rect.height / 2, e.clientY);
+
+            // Magnetic pull on the button — overwrite: true kills ALL other tweens on target
+            gsap.to(btn, {
+                x: x * magneticStrength,
+                y: y * magneticStrength,
+                duration: 0.4,
+                ease: 'power2.out',
+                overwrite: true, // kills ALL other tweens on target as requested
+            });
+
+            // Text inside the button is pulled too (less distance = natural lag)
+            if (label) {
+                gsap.to(label, {
+                    x: x * magneticLabelStrength,
+                    y: y * magneticLabelStrength,
+                    duration: 0.4,
+                    ease: 'power2.out',
+                    overwrite: true,
+                });
+            }
+        });
+
+        zone.addEventListener('mouseleave', () => {
+            gsap.to(btn, {
+                x: 0, y: 0,
+                duration: 0.7,
+                ease: 'elastic.out(1, 0.4)',
+                overwrite: true,
+            });
+            if (label) {
+                gsap.to(label, {
+                    x: 0, y: 0,
+                    duration: 0.7,
+                    ease: 'elastic.out(1, 0.4)',
+                    overwrite: true,
+                });
+            }
+        });
+    });
 });

@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <!-- Intentionally no legacy dashboard or page-level styles: this layout is a clean reconstruction. -->
-    <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}?v=12">
+    <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}?v=14">
     <link rel="stylesheet" href="{{ asset('css/page-loader.css') }}?v=1">
     <script src="{{ asset('js/page-loader.js') }}?v=1" defer></script>
 </head>
@@ -48,12 +48,10 @@
                 </a>
             </nav>
 
-            <div class="sp-sidebar-footer">
-                <span class="sp-sidebar-eyebrow">DAILY PRACTICE</span>
-                <p>Build steadily, one verse at a time.</p>
-                <a href="{{ route('student.practice') }}" class="sp-sidebar-cta" data-page-loader>
-                    Start recitation <i class="fas fa-arrow-right"></i>
-                </a>
+            <div class="sp-sidebar-quote">
+                <span class="sp-quote-mark" aria-hidden="true">“</span>
+                <p>And those who strive for Us — We will surely guide them to Our ways.</p>
+                <small>Al-‘Ankabut 29:69</small>
             </div>
         </aside>
 
@@ -69,40 +67,40 @@
                     <p>@yield('user-role', 'Personal learning space')</p>
                 </div>
 
-                <details class="sp-user-menu">
-                    <summary class="sp-user" aria-label="Open account menu">
-                        <div class="sp-avatar">
+                <div class="sp-user-menu">
+                    <button type="button" class="sp-user" aria-label="Open account menu" aria-expanded="false" aria-controls="sp-user-dropdown" aria-haspopup="menu">
+                        <span class="sp-avatar">
                             @if(Auth::user()->profile_picture_url)
                                 <img src="{{ Auth::user()->profile_picture_url }}" alt="Profile">
                             @else
                                 {{ strtoupper(substr(Auth::user()->name ?? 'U', 0, 2)) }}
                             @endif
-                        </div>
-                        <div class="sp-user-copy"><b>{{ Auth::user()->name ?? 'Learner' }}</b><small>{{ Auth::user()->email ?? '' }}</small></div>
-                        <i class="fas fa-chevron-down sp-user-chevron"></i>
-                    </summary>
+                        </span>
+                        <span class="sp-user-copy"><b>{{ Auth::user()->name ?? 'Learner' }}</b><small>{{ Auth::user()->email ?? '' }}</small></span>
+                        <i class="fas fa-chevron-down sp-user-chevron" aria-hidden="true"></i>
+                    </button>
 
-                    <div class="sp-user-dropdown">
+                    <div class="sp-user-dropdown" id="sp-user-dropdown" role="menu" hidden>
                         <div class="sp-dropdown-account">
                             <strong>{{ Auth::user()->name ?? 'Learner' }}</strong>
                             <small>{{ Auth::user()->email ?? '' }}</small>
                             <span>Quran learner</span>
                         </div>
-                        <a href="{{ route('student.profile') }}" data-page-loader>
+                        <a href="{{ route('student.profile') }}" data-page-loader role="menuitem">
                             <i class="fas fa-user"></i><span><strong>Profile</strong><small>Account details</small></span>
                         </a>
-                        <a href="{{ route('student.dashboard') }}" data-page-loader>
+                        <a href="{{ route('student.dashboard') }}" data-page-loader role="menuitem">
                             <i class="fas fa-house"></i><span><strong>Dashboard</strong><small>Your learning space</small></span>
                         </a>
-                        <a href="{{ route('student.progress') }}" data-page-loader>
+                        <a href="{{ route('student.progress') }}" data-page-loader role="menuitem">
                             <i class="fas fa-chart-line"></i><span><strong>Progress</strong><small>Review your practice</small></span>
                         </a>
                         <form action="{{ route('logout') }}" method="POST" class="sp-dropdown-logout" data-page-loader>
                             @csrf
-                            <button type="submit"><i class="fas fa-arrow-right-from-bracket"></i><span><strong>Sign out</strong><small>End this session</small></span></button>
+                            <button type="submit" role="menuitem"><i class="fas fa-arrow-right-from-bracket"></i><span><strong>Sign out</strong><small>End this session</small></span></button>
                         </form>
                     </div>
-                </details>
+                </div>
             </header>
 
             <main id="sp-main" class="sp-content">
@@ -138,16 +136,31 @@
         document.querySelectorAll('.sp-nav-link').forEach(function (link) { link.addEventListener('click', close); });
 
         var userMenu = document.querySelector('.sp-user-menu');
+        var userMenuToggle = userMenu?.querySelector('.sp-user');
+        var userMenuPanel = document.getElementById('sp-user-dropdown');
+        function setUserMenuOpen(open) {
+            if (!userMenu || !userMenuToggle || !userMenuPanel) return;
+            userMenu.classList.toggle('is-open', open);
+            userMenuToggle.setAttribute('aria-expanded', String(open));
+            userMenuToggle.setAttribute('aria-label', open ? 'Close account menu' : 'Open account menu');
+            userMenuPanel.hidden = !open;
+        }
+        userMenuToggle?.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            setUserMenuOpen(!userMenu.classList.contains('is-open'));
+        });
         userMenu?.querySelectorAll('a, button').forEach(function (item) {
-            item.addEventListener('click', function () { userMenu.removeAttribute('open'); });
+            if (item === userMenuToggle) return;
+            item.addEventListener('click', function () { setUserMenuOpen(false); });
         });
         document.addEventListener('click', function (event) {
-            if (userMenu?.hasAttribute('open') && !userMenu.contains(event.target)) userMenu.removeAttribute('open');
+            if (userMenu?.classList.contains('is-open') && !userMenu.contains(event.target)) setUserMenuOpen(false);
         });
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && userMenu?.hasAttribute('open')) {
-                userMenu.removeAttribute('open');
-                userMenu.querySelector('summary')?.focus();
+            if (event.key === 'Escape' && userMenu?.classList.contains('is-open')) {
+                setUserMenuOpen(false);
+                userMenuToggle?.focus();
             }
         });
     })();
