@@ -454,17 +454,11 @@ class AssignmentController extends Controller
             // Download each verse audio
             foreach ($audioUrls as $index => $url) {
                 $tempFile = $tempDir . '/verse_' . $index . '.mp3';
-                $response = Http::timeout(30)->get($url);
-                $audioContent = $response->successful() ? $response->body() : false;
-                if ($audioContent === false || file_put_contents($tempFile, $audioContent) !== strlen($audioContent)) {
-                    foreach ($tempFiles as $downloadedFile) {
-                        @unlink($downloadedFile);
-                    }
-                    @unlink($tempFile);
-                    \Log::error('Failed to download all reference verses for concatenation');
-                    return null;
+                $audioContent = @file_get_contents($url);
+                if ($audioContent !== false) {
+                    file_put_contents($tempFile, $audioContent);
+                    $tempFiles[] = $tempFile;
                 }
-                $tempFiles[] = $tempFile;
             }
             
             if (empty($tempFiles)) {
@@ -485,13 +479,8 @@ class AssignmentController extends Controller
             file_put_contents($concatListFile, $concatList);
             
             // Run ffmpeg to concatenate
-            $ffmpegDirectory = env('FFMPEG_PATH');
-            $ffmpegBinary = $ffmpegDirectory
-                ? rtrim($ffmpegDirectory, '\\/') . DIRECTORY_SEPARATOR . (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'ffmpeg.exe' : 'ffmpeg')
-                : 'ffmpeg';
-            $command = escapeshellarg($ffmpegBinary) . " -f concat -safe 0 -i " . escapeshellarg($concatListFile) . " -c copy " . escapeshellarg($outputPath) . " 2>&1";
-            $output = [];
-            exec($command, $output, $returnCode);
+            $command = "ffmpeg -f concat -safe 0 -i " . escapeshellarg($concatListFile) . " -c copy " . escapeshellarg($outputPath) . " 2>&1";
+            $output = shell_exec($command);
             
             // Clean up temp files
             foreach ($tempFiles as $file) {
@@ -500,12 +489,11 @@ class AssignmentController extends Controller
             @unlink($concatListFile);
             
             // Check if output file was created
-            if ($returnCode === 0 && file_exists($outputPath) && filesize($outputPath) > 0) {
+            if (file_exists($outputPath)) {
                 \Log::info("Successfully concatenated audio: " . $outputFilename);
                 return 'references/' . $outputFilename;
             } else {
-                \Log::error("ffmpeg concatenation failed", ['output' => implode(PHP_EOL, $output)]);
-                @unlink($outputPath);
+                \Log::error("ffmpeg concatenation failed", ['output' => $output]);
                 return null;
             }
             
@@ -521,7 +509,7 @@ class AssignmentController extends Controller
     private function getSurahNumber($surahName)
     {
         $surahs = [
-            'Al-Faatiha' => 1, 'Al-Fatiha' => 1, 'Al-Baqara' => 2, 'Aal-i-Imraan' => 3, 'An-Nisaa' => 4,
+            'Al-Faatiha' => 1, 'Al-Baqara' => 2, 'Aal-i-Imraan' => 3, 'An-Nisaa' => 4,
             'Al-Maaida' => 5, 'Al-An\'aam' => 6, 'Al-A\'raaf' => 7, 'Al-Anfaal' => 8,
             'At-Tawba' => 9, 'Yunus' => 10, 'Hud' => 11, 'Yusuf' => 12,
             'Ar-Ra\'d' => 13, 'Ibrahim' => 14, 'Al-Hijr' => 15, 'An-Nahl' => 16,
@@ -549,9 +537,9 @@ class AssignmentController extends Controller
             'Al-Qaari\'a' => 101, 'At-Takaathur' => 102, 'Al-Asr' => 103, 'Al-Humaza' => 104,
             'Al-Fil' => 105, 'Quraish' => 106, 'Al-Maa\'un' => 107, 'Al-Kawthar' => 108,
             'Al-Kaafiroon' => 109, 'An-Nasr' => 110, 'Al-Masad' => 111, 'Al-Ikhlaas' => 112,
-            'Al-Falaq' => 113, 'An-Naas' => 114, 'Al-Ikhlas' => 112
+            'Al-Falaq' => 113, 'An-Naas' => 114
         ];
         
-        return $surahs[$surahName] ?? null;
+        return $surahs[$surahName] ?? 1;
     }
 }

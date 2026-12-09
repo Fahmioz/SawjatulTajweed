@@ -3,16 +3,17 @@ SawtulTajweed - README
 ============================================================
 
 SawtulTajweed is a Quran Tajweed learning platform. Students record
-their recitation and the system uses AI (Whisper + Python analysis)
-to transcribe it, score Tajweed rules (Madd, Idgham), and generate
-feedback. Teachers create classes/assignments and review grading.
+their recitation and can receive preliminary TajweedFormer V4 practice
+signals in the browser. Teachers create classes/assignments and provide
+the authoritative assignment grade.
 
 Stack:
   - Backend  : Laravel 11 (PHP >= 8.2), MySQL
   - Frontend : Blade + Tailwind/Bootstrap, Vite
-  - AI/Audio : Python (python/tajweed_analyzer.py),
-               Tarteel Whisper (local) + OpenAI Whisper fallback,
-               OpenAI GPT for feedback
+  - Recitation : Quran Lab TajweedFormer Web SDK 4.1.0; results are
+                 unverified practice signals, never a score or grade
+  - AI         : OpenAI remains available for unrelated material and
+                 memorization features
   - Auth     : Email/password + Google OAuth
 
 ============================================================
@@ -32,28 +33,35 @@ TEACHER
   - New Assignment: pick Surah + verse range; the expected recitation
     and reference audio are fetched automatically from QuranCDN.
   - My Students: list enrolled students, view their submissions, grade.
-  - Grade a submission: teacher/submission/{id}/grade (AI analysis,
-    per-rule feedback, manual score override).
+  - Grade a submission: teacher/submission/{id}/grade (teacher-assigned
+    score and feedback).
 
 STUDENT
   - Dashboard (/home): classes, pending/completed assignments, avg score.
   - My Classes: join with the teacher's Access Code.
-  - Assignments: record/upload your recitation -> auto analyzed.
-  - Practice (/student/practice): free recitation practice with scoring.
+  - Assignments: record/upload your recitation; single-ayah recordings
+    may receive preliminary Quran Lab feedback.
+  - Practice (/student/practice): free recitation practice with
+    preliminary, unverified Quran Lab signals.
   - Memorization (/student/memorization): pick a Surah and recite
     ayah-by-ayah; the system checks each word in real time.
-  - Progress (/student/progress): overall accuracy, trend, focus areas,
-    recurring errors.
+  - Progress (/student/progress): practice and submission counts plus
+    teacher-assigned grades. Unverified Tajweed signals are not aggregated.
 
 ============================================================
 2) SETUP (LOCAL)
 ============================================================
 
-Requirements: PHP 8.2+, Composer, Node.js, MySQL, Python 3, FFmpeg.
+Requirements: PHP 8.2+, Composer, Node.js, MySQL.
 
 1. Clone the repo and install dependencies:
      composer install
      npm install
+
+   Configure `VITE_QURANLAB_KEY` in an ignored environment file with the
+   app's allowed-origin Quran Lab key. The SDK runs in the learner's
+   browser and requires model-host availability. Recording sharing is
+   handled by the SDK's consent flow.
 
 2. Copy the environment file and generate an app key:
      copy .env.example .env
@@ -71,21 +79,24 @@ Requirements: PHP 8.2+, Composer, Node.js, MySQL, Python 3, FFmpeg.
      php artisan migrate
      php artisan storage:link
 
-5. Install Python dependencies (required for audio analysis):
-     cd python
-     pip install -r requirements.txt
-
-6. Build frontend assets:
+5. Build frontend assets:
      npm run build        (or: npm run dev)
 
-7. Start the local server:
+6. Start the local server:
      php artisan serve
 
-8. Open http://127.0.0.1:8000
+7. Open http://127.0.0.1:8000
 
-Note: The first audio analysis downloads the Tarteel Whisper model
-(~290 MB). If it fails, the system automatically falls back to the
-OpenAI Whisper API (OPENAI_API_KEY must be set).
+Tajweed feedback is only available for supported, safely scoped takes.
+Multi-ayah recordings are not judged as one ayah. Model calibration checks
+are marked unverified, so the output is not a grade or proof of correctness.
+
+To verify the integration, open the practice page or a voice assignment and
+wait for the Quran Lab status to say it is ready. Record one ayah, stop, and
+confirm that the page shows the heard text plus a preliminary check (or a clear
+no-signal result). A multi-ayah recording should show heard-only feedback. A
+model-host or origin error means the check is unavailable; the recording can
+still be saved and submitted.
 
 ============================================================
 3) LINK THE SYSTEM (ENV CONFIGURATION)
@@ -99,22 +110,8 @@ Edit .env with the following:
   - Database
     DB_DATABASE / DB_USERNAME / DB_PASSWORD (see Setup)
 
-  - PYTHON_PATH
-    Path to the Python interpreter that has the requirements.txt
-    packages installed.
-    Linux:  /usr/bin/python3
-    Windows: C:\Python310\python.exe
-    Leave empty to use the system python3.
-
-  - FFMPEG_PATH
-    Directory containing the ffmpeg binary (audio conversion).
-    Leave empty to use system ffmpeg.
-
   - OPENAI_API_KEY
-    OpenAI key. Used for:
-      * Whisper transcription fallback (if local model fails)
-      * AI-generated Tajweed feedback
-    (Optional but recommended.)
+    Used by unrelated material and memorization features.
 
   - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI
     Google OAuth for "Login with Google". Set up an OAuth app in
@@ -124,8 +121,8 @@ Edit .env with the following:
   - TELEGRAM_BOT_TOKEN / TELEGRAM_BOT_USERNAME
     Optional Telegram bot integration.
 
-Queue / scheduler: set QUEUE_CONNECTION=database. Assignments are
-processed synchronously, so a queue worker is not strictly required.
+Queue / scheduler: set QUEUE_CONNECTION=database where required by other
+application features.
 
 ============================================================
 4) PROTOTYPE (FEATURES)
@@ -133,16 +130,13 @@ processed synchronously, so a queue worker is not strictly required.
 
   - Landing page with Login/Register modals
   - Teacher: classrooms, access codes, assignments, materials,
-    student management, submission grading with AI feedback
+    student management, teacher-assigned submission grades
   - Student: enroll by access code, submit voice recordings,
     practice page, memorization tracker (per-word checking),
-    progress analytics (accuracy, trends, focus areas)
-  - Tajweed analysis: Madd, Idgham Bila Ghunnah, Idgham Bi Ghunnah
-    scored per rule with per-occurrence feedback
-  - AI Assistant panel: summary, strengths, improvements,
-    next steps (OpenAI)
+    practice history and teacher-grade progress
+  - Quran Lab practice signals, explicitly labeled unverified and
+    separate from teacher grades
   - Google login with automatic profile picture
-  - Pause markers (۝) and diacritic-aware transcription display
 
 ============================================================
 5) DATABASE
@@ -186,10 +180,10 @@ User uploads / recordings are stored under:
   storage/app/public/submissions/...
 Profile pictures: storage/app/public/profile_pictures/...
 
-Audio processing pipeline:
-  recording -> FFmpeg webm->wav -> librosa load ->
-  Tarteel Whisper (local) or OpenAI Whisper -> normalization ->
-  rule scoring vs expected text -> JSON stored in tajweed_analysis
+Tajweed judgments are not inferred by comparing decoded text with the
+expected ayah. The browser integration uses only the documented Quran Lab
+engine, and displays its current unverified checks as practice signals.
+Teacher grades remain separate.
 
 ============================================================
 DONE - SawtulTajweed

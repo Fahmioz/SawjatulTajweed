@@ -1,5 +1,9 @@
 # Async Audio Processing Setup
 
+> Historical document: assignment audio is no longer analyzed by the retired
+> Python Tajweed job. Quran Lab practice signals run in the browser; this guide
+> must not be used to configure Tajweed inference.
+
 ## Overview
 The assignment submission now uses **Laravel queues** to process audio in the background, eliminating timeout issues on shared hosting.
 

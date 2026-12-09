@@ -1,5 +1,8 @@
 # 🎯 Quick Reference: What Changed
 
+> Historical notes below may describe the retired Python Tajweed pipeline.
+> Current Tajweed feedback uses the Quran Lab Web SDK and is unverified.
+
 ## Audio Player Fix (Teacher Grading View)
 
 ### Before

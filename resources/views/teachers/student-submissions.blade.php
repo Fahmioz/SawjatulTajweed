@@ -626,7 +626,6 @@
                     $verseRange = '(' . $verseRange . ')';
                 }
 
-                $aiScore = $submission->tajweed_score;
                 $teacherScore = $submission->score;
                 $scorePercent = $teacherScore && $submission->assignment->total_marks > 0
                     ? round(($teacherScore->score / $submission->assignment->total_marks) * 100, 1)
@@ -642,7 +641,7 @@
                         @php
                             $statusLabel = match($submission->status) {
                                 'graded' => 'Graded',
-                                'pending_review' => 'AI Analyzed',
+                                'pending_review' => 'Needs Review',
                                 'submitted', 'pending' => 'Pending Review',
                                 'late' => 'Late',
                                 default => ucfirst($submission->status),
@@ -655,7 +654,7 @@
                             };
                         @endphp
                         <span class="ss-status {{ $statusClass }}">
-                            <i class="fas {{ $isGraded ? 'fa-check-circle' : ($submission->status === 'pending_review' ? 'fa-robot' : 'fa-hourglass-half') }}"></i>
+                            <i class="fas {{ $isGraded ? 'fa-check-circle' : 'fa-hourglass-half' }}"></i>
                             {{ $statusLabel }}
                         </span>
                         @if($isLate)
@@ -710,15 +709,9 @@
                                 <div style="font-size: 0.85rem; color: #15803d; font-weight: 700;">{{ $scorePercent }}%</div>
                             @endif
                         </div>
-                    @elseif($aiScore !== null)
-                        <div class="ss-score ai">
-                            <div class="ss-score-label">AI Score</div>
-                            <div class="ss-score-value">{{ round($aiScore) }}%</div>
-                            <div style="font-size: 0.82rem; color: #5f6f65; font-weight: 600;">{{ $submission->tajweed_grade }}</div>
-                        </div>
                     @else
                         <div class="ss-score none">
-                            <div class="ss-score-label">Not Analyzed</div>
+                            <div class="ss-score-label">Not Graded</div>
                             <div class="ss-score-value">—</div>
                         </div>
                     @endif

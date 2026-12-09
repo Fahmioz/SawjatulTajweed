@@ -97,194 +97,58 @@
         </a>
     </div>
     
-    @if($submission->transcription)
-    @php
-        $analysisForTranscription = is_string($submission->tajweed_analysis)
-            ? json_decode($submission->tajweed_analysis, true)
-            : ($submission->tajweed_analysis ?? []);
-
-        // Restore diacritics for display only by aligning to the expected text.
-        $transcriptionDisplay = $submission->transcription;
-        $expectedRestore = $analysisForTranscription['expected_text'] ?? '';
-        if ($expectedRestore === '') {
-            $expectedRestore = preg_replace('/<[^>]+>/u', ' ', (string) ($submission->assignment->expected_recitation ?? ''));
-        }
-        $expectedRestore = html_entity_decode($expectedRestore, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $expectedRestore = preg_replace('/[\x{0660}-\x{0669}0-9]/u', '', $expectedRestore);
-        $expectedRestore = preg_replace('/\s+/u', ' ', trim($expectedRestore));
-
-        if ($expectedRestore !== '') {
-            $normRestore = static function ($s) {
-                $s = html_entity_decode((string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                $s = preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}]/u', '', $s);
-                $s = str_replace('ـ', '', $s);
-                $s = str_replace(['أ', 'إ', 'آ', 'ٱ'], 'ا', $s);
-                $s = str_replace(['ى'], 'ي', $s);
-                $s = str_replace('ة', 'ه', $s);
-                return preg_replace('/[^\p{Arabic}]/u', '', $s);
-            };
-            $diacByNorm = [];
-            foreach (preg_split('/\s+/u', trim($expectedRestore)) as $ew) {
-                if ($ew === '') {
-                    continue;
-                }
-                $n = $normRestore($ew);
-                if ($n !== '' && !isset($diacByNorm[$n])) {
-                    $diacByNorm[$n] = $ew;
-                }
-            }
-            $restoredTokens = [];
-            foreach (preg_split('/\s+/u', trim($transcriptionDisplay)) as $tok) {
-                if ($tok === '') {
-                    continue;
-                }
-                if ($tok === '۝' || str_contains($tok, '۝')) {
-                    $restoredTokens[] = $tok;
-                    continue;
-                }
-                $n = $normRestore($tok);
-                if (isset($diacByNorm[$n])) {
-                    $restoredTokens[] = $diacByNorm[$n];
-                    continue;
-                }
-                $best = '';
-                $bestScore = 0;
-                foreach ($diacByNorm as $en => $ew) {
-                    similar_text($n, $en, $p);
-                    if ($p > $bestScore && $p >= 60) {
-                        $bestScore = $p;
-                        $best = $ew;
-                    }
-                }
-                $restoredTokens[] = $best !== '' ? $best : $tok;
-            }
-            $transcriptionDisplay = implode(' ', $restoredTokens);
-        }
-
-        $pauseMarkerCount = $analysisForTranscription['pause_markers']['count'] ?? 0;
-    @endphp
-    <div class="transcription-box">
-        <div class="transcription-header">
-            <span class="transcription-title">📝 AI Transcription</span>
-            <span class="ai-badge">Whisper (Tarteel AI model)</span>
-        </div>
-        <p class="transcription-text">{{ $transcriptionDisplay }}</p>
-        @if($pauseMarkerCount > 0)
-            <div style="margin-top: 10px; font-size: 0.85rem; color: #0a5c36;">
-                Note: The symbol ۝ marks a pause in your recitation and does not reduce word accuracy.
-            </div>
-        @endif
     </div>
-    @endif
-</div>
 @endif
 
-<!-- Tajweed Analysis -->
-@if($submission->tajweed_analysis)
-    @php
-        $analysis = is_string($submission->tajweed_analysis) 
-            ? json_decode($submission->tajweed_analysis, true) 
-            : $submission->tajweed_analysis;
-    @endphp
-    
-    @if(isset($analysis['overall_score']))
-    @php
-        $overall = $analysis['overall_score'];
-        $wordAccuracy = $overall['word_accuracy'] ?? ($analysis['text_accuracy'] ?? null);
-        $referenceSimilarity = $overall['reference_similarity'] ?? null;
-        $tajweedRulesScore = $overall['tajweed_rules_score'] ?? null;
-    @endphp
-    <div class="analysis-section">
-        <div class="analysis-header">
-            <div class="score-badge">{{ $analysis['overall_score']['score'] ?? 0 }}%</div>
-            <div class="score-details">
-                <h3>✨ AI Practice Analysis</h3>
-                <p class="score-feedback">{{ $analysis['overall_score']['feedback'] ?? 'Analysis complete' }}</p>
-            </div>
-        </div>
-        
-        @if($wordAccuracy !== null || $tajweedRulesScore !== null || $referenceSimilarity !== null || isset($analysis['madd_analysis']) || isset($analysis['idgham_bila_ghunnah_analysis']) || isset($analysis['idgham_bi_ghunnah_analysis']))
-        <div class="metrics-grid">
-            @if($tajweedRulesScore !== null)
-            <div class="metric-card">
-                <div class="metric-icon">📘</div>
-                <div class="metric-title">Tajweed Rules Score</div>
-                <div class="metric-value">{{ number_format($tajweedRulesScore, 2) }}%</div>
-                <div class="metric-subtitle">Main grading component (75%)</div>
-            </div>
-            @endif
-
-            @if($wordAccuracy !== null)
-            <div class="metric-card">
-                <div class="metric-icon">📖</div>
-                <div class="metric-title">Word Accuracy</div>
-                <div class="metric-value">{{ number_format($wordAccuracy, 2) }}%</div>
-                <div class="metric-subtitle">Word-level precision (20%)</div>
-            </div>
-            @endif
-
-            @if($referenceSimilarity !== null)
-            <div class="metric-card">
-                <div class="metric-icon">🎵</div>
-                <div class="metric-title">Reference Similarity</div>
-                <div class="metric-value">{{ number_format($referenceSimilarity, 2) }}%</div>
-                <div class="metric-subtitle">Rhythm/tone alignment (5%)</div>
-            </div>
-            @endif
-            
-            @php
-                $ruleCards = [
-                    [
-                        'key' => 'madd_analysis',
-                        'icon' => '📏',
-                        'title' => 'Madd (Elongation)',
-                        'color' => '#d4af37',
-                        'correct_key' => 'correct_elongations',
-                        'total_key' => 'total_elongations',
-                    ],
-                    [
-                        'key' => 'idgham_bila_ghunnah_analysis',
-                        'icon' => '🔡',
-                        'title' => 'Idgham Bila Ghunnah',
-                        'color' => '#ff9800',
-                        'correct_key' => 'correct_pronunciation',
-                        'total_key' => 'total_occurrences',
-                    ],
-                    [
-                        'key' => 'idgham_bi_ghunnah_analysis',
-                        'icon' => '🌀',
-                        'title' => 'Idgham Bi Ghunnah',
-                        'color' => '#1abc9c',
-                        'correct_key' => 'correct_pronunciation',
-                        'total_key' => 'total_occurrences',
-                    ],
-                ];
-            @endphp
-
-            @foreach($ruleCards as $ruleCard)
-                @if(isset($analysis[$ruleCard['key']]))
-                    @php
-                        $ruleData = $analysis[$ruleCard['key']];
-                        $isApplicable = $ruleData['rule_applicable'] ?? true;
-                    @endphp
-                    <div class="metric-card">
-                        <div class="metric-icon">{{ $ruleCard['icon'] }}</div>
-                        <div class="metric-title">{{ $ruleCard['title'] }}</div>
-                        <div class="metric-value" style="color: {{ $ruleCard['color'] }};">{{ $ruleData['percentage'] ?? 0 }}%</div>
-                        <div class="metric-subtitle">
-                            @if($isApplicable)
-                                {{ $ruleData[$ruleCard['correct_key']] ?? 0 }}/{{ $ruleData[$ruleCard['total_key']] ?? 0 }} correct
-                            @else
-                                Not present in the verse
-                            @endif
-                        </div>
-                    </div>
-                @endif
-            @endforeach
-        </div>
-        @endif
-    </div>
+@php
+    $storedAnalysis = $submission->tajweed_analysis;
+    if (is_string($storedAnalysis)) {
+        $storedAnalysis = json_decode($storedAnalysis, true) ?: [];
+    }
+    $report = is_array($storedAnalysis) && ($storedAnalysis['source'] ?? null) === 'quranlab-web-sdk'
+        ? ($storedAnalysis['report'] ?? [])
+        : [];
+    $engine = $report['result'] ?? [];
+    $findings = [];
+    foreach (($engine['sites'] ?? []) as $site) {
+        foreach (($site['flagged']['strict']['classes'] ?? []) as $category) {
+            $findings[] = 'Possible phonetic difference at unit ' . ((int) ($site['i'] ?? -1) + 1) . ': ' . str_replace('_', ' ', (string) $category) . '.';
+        }
+    }
+    foreach (($engine['madd']['items'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $findings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    foreach (($engine['qalqalah'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $findings[] = 'Possible qalqalah signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    foreach (($engine['gemination'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $findings[] = 'Possible gemination signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    foreach (($engine['words'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $findings[] = 'Possible broader pronunciation difference in word ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+@endphp
+@if($report)
+<section class="analysis-section">
+    <h3>Quran Lab TajweedFormer V4 practice check</h3>
+    @if(!empty($report['heard_text']))
+        <p class="transcription-text" dir="rtl" lang="ar">{{ $report['heard_text'] }}</p>
     @endif
+    @if(($report['status'] ?? '') === 'judged')
+        @if($findings)
+            <ul class="quranlab-findings">
+                @foreach($findings as $finding)
+                    <li>{{ $finding }}</li>
+                @endforeach
+            </ul>
+        @else
+            <p>No supported signal crossed the current thresholds. This does not prove the recitation is correct.</p>
+        @endif
+        <p class="check-note">These preliminary signals are marked unverified by the model calibration. They are not a score or teacher grade.</p>
+    @else
+        <p>{{ $report['reason'] ?? 'No calibrated judgment was available for this recording.' }}</p>
+    @endif
+</section>
 @endif
 
 <!-- Teacher Feedback -->

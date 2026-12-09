@@ -35,23 +35,10 @@ return [
         ],
     ],
 
-    'assemblyai' => [
-        'api_key' => env('ASSEMBLYAI_API_KEY'),
-    ],
-
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),
         'base_url' => env('OPENAI_BASE_URL'),
         'model' => env('OPENAI_MODEL', 'gpt-4o'),
-    ],
-
-    'quranlab' => [
-        'api_key' => env('QURANLAB_KEY'),
-        'web_key' => env('VITE_QURANLAB_KEY'),
-    ],
-
-    'python' => [
-        'executable' => env('PYTHON_EXECUTABLE', 'python'),
     ],
 
     'tavily' => [

@@ -423,6 +423,21 @@
         justify-content: center;
         margin: 20px 0;
     }
+
+    .quranlab-qalqalah-signals {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+    }
+
+    .quranlab-qalqalah-signal {
+        background: #fff1f0;
+        border-left: 4px solid #b42318;
+        border-radius: 8px;
+        color: #842029;
+        margin-top: 8px;
+        padding: 12px 16px;
+    }
 </style>
 @endsection
 
@@ -431,7 +446,7 @@
     <!-- Header -->
     <div class="practice-header">
         <h1>Quran Practice</h1>
-        <p>Practice your Quranic recitation with real-time AI feedback</p>
+        <p>Practise your Quranic recitation and review helpful feedback</p>
     </div>
 
     <!-- Practice Grid -->
@@ -540,31 +555,49 @@
                 <audio id="audioPlayer" controls class="audio-player"></audio>
                 <div class="control-buttons">
                     <button class="btn btn-secondary" onclick="deleteRecording()">
-                        <i class="fas fa-trash"></i> Delete & Re-record
+                        <i class="fas fa-trash"></i> Discard take
                     </button>
-                    <button class="btn btn-primary" onclick="analyzeRecording()">
-                        <i class="fas fa-brain"></i> Analyze with AI
+                    <button type="button" class="btn btn-primary" id="retryPracticeSaveBtn" onclick="savePracticeRecording()" hidden>
+                        <i class="fas fa-upload"></i> Retry saving
                     </button>
                 </div>
             </div>
 
             <div class="check-result-row" id="checkResultRow" hidden>
-                <button type="button" id="checkResultBtn" class="btn btn-secondary check-result-btn" onclick="openAnalysisModal()">
-                    <i class="fas fa-chart-column"></i> Check result
+                <button type="button" id="checkResultBtn" class="btn btn-secondary check-result-btn" onclick="viewPracticeResult()">
+                    <i class="fas fa-chart-column"></i> View result
                 </button>
             </div>
         </div>
         
 </div>
 
+<section class="card quranlab-recitation" id="quranLabRecitation" aria-labelledby="quranLabHeading">
+    <div class="quranlab-recitation__header">
+        <div>
+            <h2 id="quranLabHeading">Qalqalah practice (القلقلة)</h2>
+            <p id="quranLabStatus" role="status" aria-live="polite">Getting your recitation feedback ready…</p>
+        </div>
+        <span class="quranlab-recitation__badge">For practice</span>
+    </div>
+    <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
+    <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
+    <p class="quranlab-recitation__note">
+        This check focuses on Qalqalah (القلقلة), the light bounce in ق، ط، ب، ج، د. Use the notes to practise; your teacher can confirm your recitation.
+    </p>
+    <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
+        <button type="button" class="btn btn-secondary" id="quranLabSample" hidden>Play SDK sample clip</button>
+        <pre id="quranLabDiagnosis" hidden></pre>
+    </div>
+</section>
 
 <div class="analysis-modal" id="analysisModal" hidden>
     <div class="analysis-modal-panel" role="dialog" aria-modal="true" aria-labelledby="analysisModalTitle">
         <div class="analysis-modal-header">
             <div>
-                <span class="student-page-eyebrow">TAJWEED ANALYSIS</span>
-                <h2 id="analysisModalTitle">Your recitation results</h2>
-                <p>Review your transcription, accuracy, strengths and next practice steps.</p>
+                <span class="student-page-eyebrow">QALQALAH · القلقلة</span>
+                <h2 id="analysisModalTitle">Your Qalqalah feedback</h2>
+                <p>Listen again to the marked words and practise a clear, light bounce.</p>
             </div>
             <button type="button" class="analysis-modal-close" onclick="closeAnalysisModal()" aria-label="Close results">
                 <i class="fas fa-times"></i>
@@ -572,6 +605,7 @@
         </div>
         <div class="analysis-modal-body">
             <div id="detailedBreakdown" class="analysis-breakdown"></div>
+            <p id="practiceSaveNotice" class="alert alert-warning" role="alert" hidden></p>
             <div id="analysisResults" class="analysis-results"></div>
         </div>
         <div class="analysis-modal-footer">
@@ -584,13 +618,14 @@
 <div class="analyzing-overlay" id="analyzingOverlay">
     <div class="analyzing-content">
         <div class="analyzing-spinner"></div>
-        <h3 style="color: var(--primary-green);">Analyzing Your Recitation</h3>
-        <p style="color: #666;">Please wait while our AI evaluates your Tajweed...</p>
+        <h3 style="color: var(--primary-green);">Saving your recitation</h3>
+        <p style="color: #666;">Saving your recording and preparing your Qalqalah feedback…</p>
     </div>
 </div>
 @endsection
 
 @section('extra-scripts')
+@vite('resources/js/quranlab-recitation.js')
 <script>
 (function() {
     'use strict';
@@ -608,6 +643,103 @@
     var recordedBlob = null;
     var currentExpectedText = null;
     var currentTajweedText = null;
+    var currentQuranLabReport = null;
+    var savedPracticeSessionId = null;
+    var savedPracticeReport = null;
+    var practiceSavePromise = null;
+
+    function renderPracticeQalqalahResult(report, target) {
+        if (!target) return;
+        target.replaceChildren();
+
+        var heading = document.createElement('strong');
+        var message = document.createElement('p');
+        if (!report || report.status !== 'judged' || !report.result) {
+            heading.textContent = 'Qalqalah feedback is unavailable';
+            message.textContent = report && report.status === 'heard-only'
+                ? 'Record one verse at a time to receive Qalqalah feedback.'
+                : 'We could not check Qalqalah in this recording. You can still keep your recording.';
+            target.append(heading, message);
+            return;
+        }
+
+        var qalqalah = report.result.qalqalah;
+        if (!Array.isArray(qalqalah)) {
+            heading.textContent = 'Qalqalah feedback is unavailable';
+            message.textContent = 'We could not check Qalqalah in this recording.';
+            target.append(heading, message);
+            return;
+        }
+
+        var locations = qalqalah.filter(function(item) {
+            return item && Number.isInteger(item.i);
+        });
+        var checked = locations.filter(function(item) {
+            return Number.isFinite(item.p_burst);
+        });
+        var findings = checked.filter(function(item) {
+            return item.flagged && item.flagged.strict === true;
+        });
+        heading.textContent = 'Qalqalah feedback';
+
+        if (!locations.length) {
+            message.textContent = 'No Qalqalah places were available to check in this verse.';
+            target.append(heading, message);
+            return;
+        }
+
+        if (!checked.length) {
+            message.textContent = 'We could not check the Qalqalah sound in this take. Try recording again.';
+            target.append(heading, message);
+            return;
+        }
+
+        var uncheckedCount = locations.length - checked.length;
+        message.textContent = findings.length
+            ? findings.length + ' place(s) may need more Qalqalah practice.'
+            : 'We checked ' + checked.length + ' Qalqalah place(s). No clear issue stood out. Keep practising; this is not a teacher’s mark.';
+        if (uncheckedCount) {
+            message.textContent += ' ' + uncheckedCount + ' other place(s) could not be checked.';
+        }
+
+        var list = document.createElement('ul');
+        list.className = 'quranlab-qalqalah-signals';
+        findings.forEach(function(item) {
+            var wordIndex = Number.isInteger(item.i)
+                && Array.isArray(report.result.path_word)
+                ? report.result.path_word[item.i]
+                : null;
+            var location = Number.isInteger(wordIndex) && wordIndex >= 0
+                ? 'word ' + (wordIndex + 1)
+                : 'this part';
+            var entry = document.createElement('li');
+            entry.className = 'quranlab-qalqalah-signal';
+            entry.textContent = 'Listen again near ' + location + ' for a clear, light Qalqalah bounce (قلقلة).';
+            list.appendChild(entry);
+        });
+        target.append(heading, message);
+        if (findings.length) target.appendChild(list);
+    }
+
+    function openAnalysisModal() {
+        var modal = document.getElementById('analysisModal');
+        if (!modal) return;
+        modal.hidden = false;
+        document.body.classList.add('analysis-modal-open');
+    }
+
+    function closeAnalysisModal() {
+        var modal = document.getElementById('analysisModal');
+        if (!modal) return;
+        modal.hidden = true;
+        document.body.classList.remove('analysis-modal-open');
+    }
+
+    window.openAnalysisModal = openAnalysisModal;
+    window.closeAnalysisModal = closeAnalysisModal;
+
+    var quranLabAnalysisPromise = null;
+    var practiceDeleteUrlTemplate = @json(route('student.practice.destroy', ['practiceSession' => '__PRACTICE_SESSION_ID__']));
 
     // Load random verse on page load
     document.addEventListener('DOMContentLoaded', function() {
@@ -710,6 +842,10 @@
 
     function toggleRecording() {
         console.log('toggleRecording() called');
+        if (savedPracticeSessionId) {
+            alert('Delete the saved take before recording another one.');
+            return;
+        }
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             stopRecording();
         } else {
@@ -720,8 +856,21 @@
                 sampleRate: 44100
             }
         })
-        .then(function(stream) {
+        .then(async function(stream) {
             console.log('Microphone access granted');
+
+            recordedBlob = null;
+            currentQuranLabReport = null;
+            if (window.QuranLabRecitation) {
+                window.QuranLabRecitation.clear();
+                quranLabAnalysisPromise = window.QuranLabRecitation.start(stream, {
+                    surah: Number(currentSurah),
+                    ayahFrom: Number(currentAyah),
+                    ayahTo: Number(currentAyah)
+                }).then(function(report) {
+                    if (report) currentQuranLabReport = report;
+                });
+            }
             
             var mimeType = 'audio/webm;codecs=opus';
             if (!MediaRecorder.isTypeSupported(mimeType)) {
@@ -749,10 +898,15 @@
                 audioPlayer.src = audioUrl;
                 
                 document.getElementById('audioPlayback').style.display = 'block';
+                var replaceRecordingBtn = document.getElementById('replaceRecordingBtn');
+                if (replaceRecordingBtn) replaceRecordingBtn.disabled = true;
+                var recordButton = document.getElementById('recordBtn');
+                if (recordButton) recordButton.disabled = true;
                 
                 stream.getTracks().forEach(function(track) {
                     track.stop();
                 });
+                savePracticeRecording();
             };
             
             mediaRecorder.start(1000);
@@ -775,7 +929,7 @@
         })
         .catch(function(error) {
             console.error('Error starting recording:', error);
-            alert('Could not access microphone. Please check permissions.');
+            alert('Allow microphone access in your browser to record your recitation.');
         });
         }
     }
@@ -786,282 +940,206 @@
         console.log('stopRecording() called');
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
+            if (window.QuranLabRecitation) {
+                quranLabAnalysisPromise = window.QuranLabRecitation.stop().then(function(report) {
+                    currentQuranLabReport = report;
+                    renderPracticeQalqalahResult(
+                        report,
+                        document.getElementById('quranLabResult')
+                    );
+                    return report;
+                }).catch(function(error) {
+                    console.error('Quran Lab check failed:', error);
+                    return null;
+                });
+            }
             clearInterval(recordingTimer);
             
             document.getElementById('recordBtn').classList.remove('recording');
             document.getElementById('recordIcon').className = 'fas fa-microphone';
-            document.getElementById('recordingStatus').textContent = 'Recording complete';
+            document.getElementById('recordingStatus').textContent = 'Saving your recording and preparing feedback…';
             document.getElementById('recordingStatus').classList.remove('active');
+            document.getElementById('recordBtn').disabled = true;
         }
     }
 
     window.stopRecording = stopRecording;
 
-    function deleteRecording() {
-        console.log('deleteRecording() called');
-        var audioPlayback = document.getElementById('audioPlayback');
-        if (audioPlayback) audioPlayback.style.display = 'none';
-        var audioPlayer = document.getElementById('audioPlayer');
-        if (audioPlayer && audioPlayer.src) {
-            if (audioPlayer.src.indexOf('blob:') === 0) URL.revokeObjectURL(audioPlayer.src);
-            audioPlayer.removeAttribute('src');
-            audioPlayer.load();
+    async function deleteRecording() {
+        if (practiceSavePromise) return;
+        var savedSessionId = savedPracticeSessionId;
+        if (savedSessionId && !window.confirm('Delete this saved recording and its feedback? This cannot be undone.')) {
+            return;
         }
 
-        closeAnalysisModal();
-        var checkResultRow = document.getElementById('checkResultRow');
-        if (checkResultRow) checkResultRow.hidden = true;
-        var checkResultBtn = document.getElementById('checkResultBtn');
-        if (checkResultBtn) checkResultBtn.hidden = true;
-        var resultsDiv = document.getElementById('analysisResults');
-        if (resultsDiv) resultsDiv.innerHTML = '';
-        var breakdownDiv = document.getElementById('detailedBreakdown');
-        if (breakdownDiv) breakdownDiv.innerHTML = '';
+        var replaceButton = document.getElementById('replaceRecordingBtn');
+        if (replaceButton) replaceButton.disabled = true;
+        try {
+            if (savedSessionId) {
+                var deleteUrl = practiceDeleteUrlTemplate.replace(
+                    '__PRACTICE_SESSION_ID__',
+                    encodeURIComponent(savedSessionId)
+                );
+                var deleteResponse = await fetch(deleteUrl, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    }
+                });
+                var deletePayload = await deleteResponse.json();
+                if (!deleteResponse.ok || !deletePayload.success) {
+                    throw new Error(deletePayload.message || 'We could not delete this saved take.');
+                }
+            }
 
-        document.getElementById('recordingTimer').textContent = '00:00';
-        document.getElementById('recordingStatus').textContent = 'Ready to record';
-        recordedBlob = null;
-        audioChunks = [];
+            var audioPlayback = document.getElementById('audioPlayback');
+            if (audioPlayback) audioPlayback.style.display = 'none';
+            var audioPlayer = document.getElementById('audioPlayer');
+            if (audioPlayer && audioPlayer.src) {
+                if (audioPlayer.src.indexOf('blob:') === 0) URL.revokeObjectURL(audioPlayer.src);
+                audioPlayer.removeAttribute('src');
+                audioPlayer.load();
+            }
+
+            closeAnalysisModal();
+            document.getElementById('checkResultRow').hidden = true;
+            document.getElementById('practiceSaveNotice').hidden = true;
+            document.getElementById('retryPracticeSaveBtn').hidden = true;
+            document.getElementById('analysisResults').replaceChildren();
+            document.getElementById('quranLabResult').replaceChildren();
+            document.getElementById('recordingTimer').textContent = '00:00';
+            document.getElementById('recordingStatus').textContent = savedSessionId
+                ? 'Saved take deleted. Press the microphone to record again.'
+                : 'Take discarded. Press the microphone to record again.';
+            document.getElementById('recordBtn').disabled = false;
+            recordedBlob = null;
+            audioChunks = [];
+            currentQuranLabReport = null;
+            savedPracticeSessionId = null;
+            savedPracticeReport = null;
+            quranLabAnalysisPromise = null;
+            if (window.QuranLabRecitation) window.QuranLabRecitation.clear();
+        } catch (error) {
+            console.error('Practice recording deletion failed:', error);
+            if (replaceButton) replaceButton.disabled = false;
+            alert('We could not delete this saved take. It has not been cleared from this page.');
+        }
     }
 
     window.deleteRecording = deleteRecording;
 
-    function showAnalysisError(message) {
-        var resultsDiv = document.getElementById('analysisResults');
-        if (resultsDiv) {
-            resultsDiv.innerHTML = '<div class="empty-state"><i class="fas fa-exclamation-triangle empty-state-icon"></i><h3>Analysis failed</h3><p></p></div>';
-            resultsDiv.querySelector('p').textContent = message || 'Please try again.';
-        }
-        var breakdownDiv = document.getElementById('detailedBreakdown');
-        if (breakdownDiv) breakdownDiv.innerHTML = '';
-        var status = document.getElementById('recordingStatus');
-        if (status) status.textContent = 'Analysis failed. Please try again.';
-        openAnalysisModal();
+    function showAnalysisError() {
+        var saveNotice = document.getElementById('practiceSaveNotice');
+        saveNotice.textContent = 'Your recording could not be saved. It is still on this page. Choose “Retry saving” or discard it.';
+        saveNotice.hidden = false;
+
+        var replaceButton = document.getElementById('replaceRecordingBtn');
+        replaceButton.textContent = 'Discard this take';
+        replaceButton.disabled = false;
+        document.getElementById('retryPracticeSaveBtn').hidden = false;
+        document.getElementById('retryPracticeSaveBtn').disabled = false;
+        document.getElementById('recordBtn').disabled = true;
+        displayAnalysisResults(currentQuranLabReport || {
+            status: 'unavailable',
+            reason: null
+        });
     }
 
-    function analyzeRecording() {
-        console.log('=== ANALYSIS STARTED ===');
-        console.log('analyzeRecording() called');
-        
+    function savePracticeRecording() {
+        if (practiceSavePromise) return practiceSavePromise;
+        if (savedPracticeSessionId) {
+            viewPracticeResult();
+            return Promise.resolve();
+        }
         if (!recordedBlob) {
-            var emptyMessage = 'No recording to analyze. Record your recitation first, then press Analyze with AI.';
-            var status = document.getElementById('recordingStatus');
-            if (status) status.textContent = emptyMessage;
-            var results = document.getElementById('analysisResults');
-            if (results) results.innerHTML = '<div class="empty-state"><p></p></div>';
-            if (results && results.querySelector('p')) results.querySelector('p').textContent = emptyMessage;
-            alert(emptyMessage);
-            return;
+            showAnalysisError();
+            return Promise.resolve();
         }
-        
-        console.log('✓ Recording blob validated');
-        console.log('Blob size:', recordedBlob.size, 'bytes');
-        console.log('Blob type:', recordedBlob.type);
-        
-        console.log('Starting AI analysis...');
-        document.getElementById('analyzingOverlay').classList.add('show');
 
-        var expectedText = (currentExpectedText || document.getElementById('ayahArabic').textContent || '').trim();
-        
-        console.log('Building request data:');
-        console.log('  - Surah:', currentSurah);
-        console.log('  - Ayah:', currentAyah);
-        console.log('  - Expected text:', expectedText.substring(0, 50) + '...');
-        console.log('  - Reference audio:', currentAudioUrl);
-        
-        var formData = new FormData();
-        formData.append('audio_file', recordedBlob, 'recording.webm');
-        formData.append('surah_number', currentSurah);
-        formData.append('ayah_number', currentAyah);
-        formData.append('expected_text', expectedText);
-        formData.append('reference_audio_url', currentAudioUrl);
-        formData.append('tajweed_text', currentTajweedText || '');
-        formData.append('_token', document.querySelector('meta[name="csrf-token"]').content);
-        
-        console.log('✓ FormData prepared, sending to server...');
-        
-        fetch('{{ route("student.practice.submit") }}', {
-            method: 'POST',
-            body: formData
-        })
-        .then(function(response) {
-            console.log('=== SERVER RESPONSE RECEIVED ===');
-            console.log('Response status:', response.status);
-            console.log('Response OK:', response.ok);
-            return response.json();
-        })
-        .then(function(result) {
-            console.log('=== ANALYSIS COMPLETE ===');
-            console.log('Full result:', result);
-            console.log('Success:', result.success);
-            console.log('Audio saved to:', result.audio_path);
-            
-            document.getElementById('analyzingOverlay').classList.remove('show');
-            
-            if (result.success) {
-                console.log('✓ Analysis successful!');
-                console.log('Accuracy score:', result.analysis.accuracy_score + '%');
-                if (result.analysis.python_analysis && result.analysis.python_analysis.whisper_transcription) {
-                    console.log('Transcribed text:', result.analysis.python_analysis.whisper_transcription);
-                }
-                displayAnalysisResults(result.analysis);
-            } else {
-                console.error('✗ Analysis failed:', result.message);
-                showAnalysisError(result.message || 'Unknown error');
-                alert('Analysis failed: ' + (result.message || 'Unknown error'));
-            }
-        })
-        .catch(function(error) {
-            console.error('=== ANALYSIS ERROR ===');
-            console.error('Error:', error);
-            console.error('Error message:', error.message);
-            document.getElementById('analyzingOverlay').classList.remove('show');
-            showAnalysisError(error.message || 'Please try again.');
-            alert('Analysis failed. Please try again.');
+        practiceSavePromise = saveCurrentPracticeAttempt().finally(function() {
+            practiceSavePromise = null;
         });
+        return practiceSavePromise;
     }
 
-    window.analyzeRecording = analyzeRecording;
+    async function saveCurrentPracticeAttempt() {
+        var overlay = document.getElementById('analyzingOverlay');
+        var replaceButton = document.getElementById('replaceRecordingBtn');
+        var retryButton = document.getElementById('retryPracticeSaveBtn');
+        overlay.classList.add('show');
+        if (replaceButton) replaceButton.disabled = true;
+        if (retryButton) retryButton.disabled = true;
 
-    function escapeAnalysisHtml(value) {
-        return String(value == null ? '' : value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
+        try {
+            if (quranLabAnalysisPromise) await quranLabAnalysisPromise;
+            if (!currentQuranLabReport && window.QuranLabRecitation) {
+                currentQuranLabReport = window.QuranLabRecitation.getReport();
+            }
 
-    function openAnalysisModal() {
-        var modal = document.getElementById('analysisModal');
-        if (!modal) return;
-        modal.hidden = false;
-        document.body.classList.add('analysis-modal-open');
-        var body = modal.querySelector('.analysis-modal-body');
-        if (body) body.scrollTop = 0;
-        var closeBtn = modal.querySelector('.analysis-modal-close');
-        if (closeBtn) closeBtn.focus();
-    }
+            var formData = new FormData();
+            formData.append('audio_file', recordedBlob, 'recording.webm');
+            formData.append('surah_number', currentSurah);
+            formData.append('ayah_number', currentAyah);
+            formData.append('transcription', currentQuranLabReport && currentQuranLabReport.heard_text || '');
+            formData.append('quranlab_analysis', currentQuranLabReport ? JSON.stringify(currentQuranLabReport) : '');
 
-    function closeAnalysisModal() {
-        var modal = document.getElementById('analysisModal');
-        if (!modal) return;
-        modal.hidden = true;
-        document.body.classList.remove('analysis-modal-open');
-    }
+            var response = await fetch('{{ route("student.practice.submit") }}', {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: formData
+            });
+            var payload = await response.json();
+            if (!response.ok || !payload.success || !payload.practice_session_id) {
+                throw new Error(payload.message || 'The practice recording could not be saved.');
+            }
 
-    window.openAnalysisModal = openAnalysisModal;
-    window.closeAnalysisModal = closeAnalysisModal;
-
-    document.addEventListener('keydown', function(event) {
-        var modal = document.getElementById('analysisModal');
-        if (event.key === 'Escape' && modal && !modal.hidden) closeAnalysisModal();
-    });
-
-    var analysisModalElement = document.getElementById('analysisModal');
-    if (analysisModalElement) {
-        analysisModalElement.addEventListener('click', function(event) {
-            if (event.target === analysisModalElement) closeAnalysisModal();
-        });
-    }
-
-    function displayAnalysisResults(analysis) {
-        console.log('=== DISPLAYING RESULTS ===');
-        console.log('displayAnalysisResults() called with:', analysis);
-
-        var resultsDiv = document.getElementById('analysisResults');
-        var breakdownDiv = document.getElementById('detailedBreakdown');
-        if (!resultsDiv) return;
-
-        var numericScore = Number(analysis.accuracy_score || (analysis.overall_score && analysis.overall_score.score) || 0);
-        var accuracyScore = Math.max(0, Math.min(100, Math.round(isFinite(numericScore) ? numericScore : 0)));
-
-        // Prioritize AI feedback over generic acoustic feedback.
-        var feedback = 'Analysis complete';
-        var aiFeedback = null;
-        if (analysis.python_analysis && analysis.python_analysis.ai_feedback) {
-            aiFeedback = analysis.python_analysis.ai_feedback;
-            feedback = aiFeedback.summary || feedback;
-        } else if (analysis.feedback) {
-            feedback = analysis.feedback;
-        } else if (analysis.overall_score && analysis.overall_score.feedback) {
-            feedback = analysis.overall_score.feedback;
+            savedPracticeSessionId = payload.practice_session_id;
+            savedPracticeReport = payload.analysis || currentQuranLabReport || {
+                status: 'unavailable',
+                reason: null
+            };
+            document.getElementById('practiceSaveNotice').hidden = true;
+            document.getElementById('retryPracticeSaveBtn').hidden = true;
+            replaceButton.textContent = 'Delete saved take';
+            replaceButton.disabled = false;
+            document.getElementById('recordBtn').disabled = true;
+            document.getElementById('recordingStatus').textContent = 'Your recording has been saved.';
+            displayAnalysisResults(savedPracticeReport);
+        } catch (error) {
+            console.error('Practice save failed:', error);
+            showAnalysisError();
+        } finally {
+            overlay.classList.remove('show');
+            if (retryButton) retryButton.disabled = false;
         }
+    }
 
-        // Full transcription + breakdown, rendered inside the popup only.
-        var breakdownHtml = '';
-        if (analysis.python_analysis && analysis.python_analysis.whisper_transcription) {
-            var transcription = String(analysis.python_analysis.whisper_transcription)
-                .replace(/<\|[^|]+\|>/g, '')
-                .replace(/<[^>]*>/g, '')
-                .trim();
-            if (transcription) {
-                breakdownHtml += '<section class="analysis-section transcription-section">';
-                breakdownHtml += '<h3><i class="fas fa-microphone"></i> Recitation transcription</h3>';
-                breakdownHtml += '<p class="transcription-text" dir="rtl">' + escapeAnalysisHtml(transcription) + '</p>';
-                breakdownHtml += '</section>';
-            }
-        }
+    window.savePracticeRecording = savePracticeRecording;
 
-        if (analysis.details) {
-            breakdownHtml += '<section class="analysis-section"><h3><i class="fas fa-list-check"></i> Detailed breakdown</h3>';
-            breakdownHtml += '<div class="analysis-detail-grid">';
-            for (var key in analysis.details) {
-                if (key === 'makharij') continue;
-                var rawValue = Number(analysis.details[key] || 0);
-                var value = Math.round(isFinite(rawValue) ? rawValue : 0);
-                var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(l){ return l.toUpperCase(); });
-                breakdownHtml += '<div class="analysis-detail-card">';
-                breakdownHtml += '<span>' + escapeAnalysisHtml(label) + '</span>';
-                breakdownHtml += '<strong>' + value + '%</strong>';
-                breakdownHtml += '</div>';
-            }
-            breakdownHtml += '</div></section>';
-        }
-        if (breakdownDiv) breakdownDiv.innerHTML = breakdownHtml;
-
-        var html = '<section class="analysis-summary">';
-        html += '<div class="analysis-score"><strong>' + accuracyScore + '%</strong><span>Accuracy score</span></div>';
-        html += '<div class="analysis-summary-copy"><h3>Summary</h3><p>' + escapeAnalysisHtml(feedback) + '</p></div></section>';
-
-        if (aiFeedback) {
-            if (aiFeedback.strengths && aiFeedback.strengths.length > 0) {
-                html += '<section class="analysis-section"><h3><i class="fas fa-check-circle"></i> Strengths</h3><ul class="analysis-list">';
-                aiFeedback.strengths.forEach(function(strength) {
-                    html += '<li>' + escapeAnalysisHtml(strength) + '</li>';
-                });
-                html += '</ul></section>';
-            }
-
-            if (aiFeedback.improvements && aiFeedback.improvements.length > 0) {
-                html += '<section class="analysis-section"><h3><i class="fas fa-exclamation-triangle"></i> Areas for improvement</h3><div class="improvement-list">';
-                aiFeedback.improvements.forEach(function(improvement) {
-                    var issue = typeof improvement === 'string' ? improvement : (improvement.issue || improvement.problem || 'Review this point');
-                    var suggestion = typeof improvement === 'string' ? '' : (improvement.suggestion || improvement.recommendation || '');
-                    html += '<article class="improvement-card">';
-                    html += '<p><span class="improvement-label">Issue</span>' + escapeAnalysisHtml(issue) + '</p>';
-                    if (suggestion) html += '<p><span class="improvement-label suggestion">Suggestion</span>' + escapeAnalysisHtml(suggestion) + '</p>';
-                    html += '</article>';
-                });
-                html += '</div></section>';
-            }
-
-            if (aiFeedback.next_steps) {
-                html += '<section class="analysis-section analysis-next"><h3><i class="fas fa-forward"></i> Next steps</h3>';
-                html += '<p>' + escapeAnalysisHtml(aiFeedback.next_steps) + '</p></section>';
-            }
-        }
-
-        resultsDiv.innerHTML = html;
+    function displayAnalysisResults(report) {
+        var results = document.getElementById('analysisResults');
+        if (!results) return;
+        results.replaceChildren();
+        renderPracticeQalqalahResult(report || {
+            status: 'unavailable',
+            reason: null
+        }, results);
         var checkResultRow = document.getElementById('checkResultRow');
         if (checkResultRow) checkResultRow.hidden = false;
-        var checkResultBtn = document.getElementById('checkResultBtn');
-        if (checkResultBtn) checkResultBtn.hidden = false;
         openAnalysisModal();
-        console.log('✓ Results displayed in popup');
     }
 
     window.displayAnalysisResults = displayAnalysisResults;
+    window.viewPracticeResult = function() {
+        displayAnalysisResults(savedPracticeReport || currentQuranLabReport || {
+            status: 'unavailable',
+            reason: null
+        });
+    };
 
     console.log('=== Practice page initialization complete ===');
     console.log('Available functions:', Object.keys(window).filter(function(key) {
@@ -1069,7 +1147,8 @@
             key === 'loadNewVerse' || 
             key === 'toggleRecording' ||
             key === 'deleteRecording' ||
-            key === 'analyzeRecording'
+            key === 'savePracticeRecording' ||
+            key === 'viewPracticeResult'
         );
     }));
 

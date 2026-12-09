@@ -1,5 +1,9 @@
 # ✅ COMPLETE IMPLEMENTATION SUMMARY
 
+> Historical implementation: the Python reference-comparison Tajweed
+> analyzer described below has been retired in favor of Quran Lab's browser
+> SDK. Do not use this document to judge Tajweed or produce a grade.
+
 ## Changes Implemented
 
 ### 1. Audio Playback Fixed ✅

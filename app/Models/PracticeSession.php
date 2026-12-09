@@ -16,12 +16,14 @@ class PracticeSession extends Model
         'ayah_number',
         'audio_path',
         'accuracy_score',
+        'tajweed_analysis',
     ];
     
     protected $casts = [
         'surah_number' => 'integer',
         'ayah_number' => 'integer',
         'accuracy_score' => 'integer',
+        'tajweed_analysis' => 'array',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

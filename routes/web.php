@@ -75,6 +75,8 @@ Route::middleware('auth')->group(function () {
         ->name('student.practice.verse');
     Route::post('/student/practice/submit', [App\Http\Controllers\StudentController::class, 'submitPractice'])
         ->name('student.practice.submit');
+    Route::delete('/student/practice/{practiceSession}', [App\Http\Controllers\StudentController::class, 'destroyPractice'])
+        ->name('student.practice.destroy');
     Route::get('/student/memorization', [App\Http\Controllers\StudentController::class, 'memorization'])
         ->name('student.memorization');
     Route::get('/student/memorization/{surah_number}/start', [App\Http\Controllers\StudentController::class, 'memorizeSession'])
@@ -105,9 +107,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/student/assignment/{assignment}/store', 
         [App\Http\Controllers\StudentController::class, 'storeSubmission'])
         ->name('student.assignment.store');
-    Route::post('/student/assignment/{assignment}/preview',
-        [App\Http\Controllers\StudentController::class, 'previewSubmission'])
-        ->name('student.assignment.preview');
     Route::delete('/student/assignment/{assignment}/destroy',
         [App\Http\Controllers\StudentController::class, 'destroySubmission'])
         ->name('student.assignment.destroy');

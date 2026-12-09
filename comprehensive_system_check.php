@@ -135,9 +135,7 @@ foreach ($storagePaths as $path) {
 
 // Check symbolic link
 $publicStorage = public_path('storage');
-$storageTarget = storage_path('app/public');
-$publicStorageLinked = is_dir($publicStorage) && is_dir($storageTarget);
-check('Public storage symlink', $publicStorageLinked,
+check('Public storage symlink', is_link($publicStorage) || is_dir($publicStorage),
       'Run: php artisan storage:link');
 
 // ============ FFMPEG CHECKS ============
@@ -146,32 +144,16 @@ echo "────────────────────────�
 
 // Check if ffmpeg is installed
 $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-$configuredFfmpegPath = env('FFMPEG_PATH');
-$ffmpegExecutable = $configuredFfmpegPath
-    ? rtrim($configuredFfmpegPath, '\\/') . ($isWindows ? '\\ffmpeg.exe' : '/ffmpeg')
-    : null;
-$ifFileExists = $ffmpegExecutable && file_exists($ffmpegExecutable);
-if (!$ifFileExists && $isWindows) {
-    $ffmpegMatches = glob('C:/Users/*/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_*/ffmpeg-*/bin/ffmpeg.exe');
-    $ifFileExists = !empty($ffmpegMatches);
-    if ($ifFileExists) {
-        $ffmpegExecutable = $ffmpegMatches[0];
-    }
-}
-$ffmpegCmd = $ifFileExists
-    ? escapeshellarg($ffmpegExecutable)
-    : ($isWindows ? 'where ffmpeg' : 'which ffmpeg');
+$ffmpegCmd = $isWindows ? 'where ffmpeg' : 'which ffmpeg';
 $ffmpegOutput = [];
 exec($ffmpegCmd . ' 2>&1', $ffmpegOutput, $ffmpegReturn);
 
-$ffmpegInstalled = (bool) $ifFileExists || ($ffmpegReturn === 0 && !empty($ffmpegOutput));
-if ($ffmpegInstalled) {
+if ($ffmpegReturn === 0 && !empty($ffmpegOutput)) {
     check('FFmpeg installed', true);
-    $ffmpegPath = $ifFileExists ? $ffmpegExecutable : trim($ffmpegOutput[0]);
-    echo "   Path: " . $ffmpegPath . "\n";
+    echo "   Path: " . trim($ffmpegOutput[0]) . "\n";
     
     // Check ffmpeg version
-    exec(escapeshellarg($ffmpegPath) . ' -version 2>&1', $versionOutput, $versionReturn);
+    exec('ffmpeg -version 2>&1', $versionOutput, $versionReturn);
     if ($versionReturn === 0 && isset($versionOutput[0])) {
         echo "   Version: " . explode(' ', $versionOutput[0])[2] . "\n";
     }
@@ -195,93 +177,19 @@ if (is_dir($referencesPath)) {
 echo "\n【 EXTERNAL API CONFIGURATION 】\n";
 echo "───────────────────────────────────────────\n";
 
-$assemblyaiKey = config('services.assemblyai.api_key');
 $openaiKey = config('services.openai.api_key');
-$quranLabKey = config('services.quranlab.api_key');
-$quranLabWebKey = config('services.quranlab.web_key');
+$quranLabWebKey = env('VITE_QURANLAB_KEY');
 
-if (!empty($assemblyaiKey) && strlen($assemblyaiKey) === 32) {
-    check('AssemblyAI API key configured', true);
-} else {
-    warn('AssemblyAI API key configuration', 'The optional integration is unavailable until ASSEMBLYAI_API_KEY is configured with a valid provider key.');
+check('OpenAI API key set', !empty($openaiKey), 'OPENAI_API_KEY not configured');
+if (!empty($openaiKey)) {
+    check('OpenAI key prefix', str_starts_with($openaiKey, 'sk-'), 'Key should start with sk-');
 }
 
-if (!empty($openaiKey) && str_starts_with($openaiKey, 'sk-')) {
-    check('OpenAI API key configured', true);
-} else {
-    warn('OpenAI API key configuration', 'Optional generated explanations are unavailable until OPENAI_API_KEY is configured with a valid provider key.');
-}
-
-check('Quran Lab API key set', !empty($quranLabKey), 'QURANLAB_KEY not configured');
-check('Quran Lab web key set', !empty($quranLabWebKey), 'VITE_QURANLAB_KEY not configured');
-
-// ============ PYTHON ENVIRONMENT ============
-echo "\n【 PYTHON INTEGRATION 】\n";
-echo "───────────────────────────────────────────\n";
-
-// Detect Python path based on environment
-$pythonPaths = [
-    env('PYTHON_PATH', '/usr/bin/python3'),  // From .env (Linux production)
-    base_path('python/venv/bin/python'),      // Linux venv
-    base_path('.venv/Scripts/python.exe'),    // Windows venv
-    '/usr/bin/python3',                       // System Python3 (Linux)
-    'C:\\Python\\python.exe',                 // System Python (Windows)
-];
-
-$pythonPath = null;
-foreach ($pythonPaths as $path) {
-    if (file_exists($path)) {
-        $pythonPath = $path;
-        break;
-    }
-}
-
-if ($pythonPath) {
-    check('Python executable found', true);
-    echo "   Path: $pythonPath\n";
-    
-    // Test Python accessibility
-    $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-    $pythonCmd = $isWindows ? '"' . $pythonPath . '"' : $pythonPath;
-    $pythonCmd .= ' -c "import sys; print(sys.version)"';
-    
-    exec($pythonCmd . ' 2>&1', $output, $returnCode);
-    check('Python executable works', $returnCode === 0, 'Python execution failed');
-    
-    if ($returnCode === 0 && isset($output[0])) {
-        echo "   Python version: " . trim($output[0]) . "\n";
-    }
-    
-    // Check Python dependencies
-    $dependencies = ['librosa', 'soundfile', 'parselmouth', 'openai', 'fastdtw'];
-    $pythonCheckCmd = $isWindows ? '"' . $pythonPath . '"' : $pythonPath;
-    $pythonCheckCmd .= ' -c "';
-    $pythonCheckCmd .= 'import sys; modules=[';
-    foreach ($dependencies as $dep) {
-        $pythonCheckCmd .= "\"$dep\",";
-    }
-    $pythonCheckCmd .= ']; ';
-    $pythonCheckCmd .= 'missing=[m for m in modules if __import__(\"importlib.util\").util.find_spec(m) is None]; ';
-    $pythonCheckCmd .= 'print(\"MISSING:\" + \",\".join(missing) if missing else \"OK\")"';
-    
-    $depOutput = [];
-    exec($pythonCheckCmd . ' 2>&1', $depOutput, $depReturn);
-    if ($depReturn === 0 && isset($depOutput[0])) {
-        if (trim($depOutput[0]) === 'OK') {
-            check('Python dependencies installed', true);
-        } else {
-            $missing = str_replace('MISSING:', '', trim($depOutput[0]));
-            check('Python dependencies installed', false, "Missing: $missing");
-        }
-    }
-    
-    // Check tajweed_analyzer.py exists
-    $analyzerPath = base_path('python/tajweed_analyzer.py');
-    check('Tajweed analyzer script', file_exists($analyzerPath), 
-          'tajweed_analyzer.py not found');
-} else {
-    check('Python executable found', false, 'No Python found in common locations');
-}
+check(
+    'Quran Lab browser key configured',
+    !empty($quranLabWebKey),
+    'VITE_QURANLAB_KEY is not configured; browser feedback will be unavailable'
+);
 
 // ============ ROUTES CHECKS ============
 echo "\n【 CRITICAL ROUTES 】\n";
@@ -345,26 +253,6 @@ try {
     warn('Model checks', $e->getMessage());
 }
 
-// ============ JOB CLASSES ============
-echo "\n【 QUEUE JOBS 】\n";
-echo "───────────────────────────────────────────\n";
-
-$jobPath = app_path('Jobs/ProcessSubmissionAudio.php');
-check('ProcessSubmissionAudio job', file_exists($jobPath), 
-      'ProcessSubmissionAudio.php not found');
-
-// ============ SERVICE CLASSES ============
-echo "\n【 SERVICE CLASSES 】\n";
-echo "───────────────────────────────────────────\n";
-
-$servicePaths = [
-    'ProgressTracker' => app_path('Services/ProgressTracker.php'),
-];
-
-foreach ($servicePaths as $name => $path) {
-    check("Service: $name", file_exists($path), "$name service not found");
-}
-
 // ============ CONFIGURATION FILES ============
 echo "\n【 CONFIGURATION FILES 】\n";
 echo "───────────────────────────────────────────\n";
@@ -397,15 +285,7 @@ try {
     
     // Check for submissions with invalid status
     $invalidStatus = \DB::table('assignment_submissions')
-        ->whereNotIn('status', [
-            'pending',
-            'submitted',
-            'graded',
-            'late',
-            'processing',
-            'pending_review',
-            'failed',
-        ])
+        ->whereNotIn('status', ['pending', 'submitted', 'graded'])
         ->count();
     
     if ($invalidStatus > 0) {
@@ -471,19 +351,6 @@ if (file_exists($gradeSubmissionPath)) {
           'Welcome banner with student name not found in grade submission page');
 } else {
     warn('Grade submission view', 'File not found');
-}
-
-// Check if ProcessSubmissionAudio job handles concatenated audio
-$jobPath = app_path('Jobs/ProcessSubmissionAudio.php');
-if (file_exists($jobPath)) {
-    $content = file_get_contents($jobPath);
-    $handlesConcatenated = strpos($content, 'references/') !== false;
-    $hasReferenceAudioPath = strpos($content, 'referenceAudioPath') !== false;
-    
-    check('Job handles concatenated audio files', $handlesConcatenated && $hasReferenceAudioPath,
-          'ProcessSubmissionAudio job not updated for concatenated audio');
-} else {
-    warn('ProcessSubmissionAudio job', 'File not found');
 }
 
 // Check AssignmentController has concatenation method

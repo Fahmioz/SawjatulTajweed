@@ -404,169 +404,53 @@
 
                         @php
                             $analysis = $submission->tajweed_analysis;
-                            $alignment = $submission->wordAlignment();
-                            $alignmentItems = $alignment['items'] ?? [];
-                            $alignmentSummary = $alignment['summary'] ?? [];
-                            $overall = $analysis['overall_score'] ?? [];
-                            $heardText = $analysis['whisper_transcription_raw']
-                                ?? $analysis['whisper_transcription']
-                                ?? $submission->transcription;
-                            $ruleCards = [
-                                [
-                                    'key' => 'madd_analysis',
-                                    'label' => 'Madd (Elongation)',
-                                    'icon' => 'fa-water',
-                                    'correct' => 'correct_elongations',
-                                    'total' => 'total_elongations',
-                                ],
-                                [
-                                    'key' => 'idgham_bila_ghunnah_analysis',
-                                    'label' => 'Idgham Bila Ghunnah',
-                                    'icon' => 'fa-wave-square',
-                                    'correct' => 'correct_pronunciation',
-                                    'total' => 'total_occurrences',
-                                ],
-                                [
-                                    'key' => 'idgham_bi_ghunnah_analysis',
-                                    'label' => 'Idgham Bi Ghunnah',
-                                    'icon' => 'fa-water',
-                                    'correct' => 'correct_pronunciation',
-                                    'total' => 'total_occurrences',
-                                ],
-                            ];
+                            $report = ($analysis['source'] ?? null) === 'quranlab-web-sdk'
+                                ? ($analysis['report'] ?? [])
+                                : [];
+                            $engine = $report['result'] ?? [];
+                            $findings = [];
+                            foreach (($engine['sites'] ?? []) as $site) {
+                                foreach (($site['flagged']['strict']['classes'] ?? []) as $category) {
+                                    $findings[] = 'Possible phonetic difference at unit ' . ((int) ($site['i'] ?? -1) + 1) . ': ' . str_replace('_', ' ', (string) $category) . '.';
+                                }
+                            }
+                            foreach (($engine['madd']['items'] ?? []) as $item) {
+                                if (!empty($item['flagged']['strict'])) $findings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+                            }
+                            foreach (($engine['qalqalah'] ?? []) as $item) {
+                                if (!empty($item['flagged']['strict'])) $findings[] = 'Possible qalqalah signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+                            }
+                            foreach (($engine['gemination'] ?? []) as $item) {
+                                if (!empty($item['flagged']['strict'])) $findings[] = 'Possible gemination signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+                            }
+                            foreach (($engine['words'] ?? []) as $item) {
+                                if (!empty($item['flagged']['strict'])) $findings[] = 'Possible broader pronunciation difference in word ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+                            }
                         @endphp
 
-                        @if(!empty($alignmentItems))
+                        @if($report)
                             <div class="transcription-panel recitation-check">
-                                <div class="check-head">
-                                    <div class="info-label"><i class="fas fa-headphones-simple" aria-hidden="true"></i> AI Recitation Check <span class="check-practice-tag">practice</span></div>
-                                    @if(isset($overall['score']))
-                                        <span class="check-score">{{ round((float) $overall['score']) }}<small>/100</small></span>
-                                    @endif
-                                </div>
-
-                                <div class="check-stats">
-                                    <div class="check-stat">
-                                        <span class="check-stat-label">Words matched</span>
-                                        <span class="check-stat-value">{{ (int) ($alignmentSummary['match'] ?? 0) }}<small>/{{ (int) ($alignmentSummary['expected_words'] ?? 0) }}</small></span>
-                                    </div>
-                                    <div class="check-stat">
-                                        <span class="check-stat-label">Close / misheard</span>
-                                        <span class="check-stat-value check-stat-value--warn">{{ (int) (($alignmentSummary['near'] ?? 0) + ($alignmentSummary['substitution'] ?? 0)) }}</span>
-                                    </div>
-                                    <div class="check-stat">
-                                        <span class="check-stat-label">Not heard</span>
-                                        <span class="check-stat-value check-stat-value--danger">{{ (int) ($alignmentSummary['missing'] ?? 0) }}</span>
-                                    </div>
-                                    <div class="check-stat">
-                                        <span class="check-stat-label">Word accuracy</span>
-                                        <span class="check-stat-value">{{ isset($overall['word_accuracy']) ? round((float) $overall['word_accuracy']) : round((float) ($overall['score'] ?? 0)) }}%</span>
-                                    </div>
-                                </div>
-
-                                <div class="check-block">
-                                    <div class="check-label">
-                                        Expected words
-                                        <span class="check-legend">
-                                            <i class="legend-dot legend-dot--match"></i> matched
-                                            <i class="legend-dot legend-dot--near"></i> close
-                                            <i class="legend-dot legend-dot--missing"></i> not heard
-                                        </span>
-                                    </div>
-                                    <div class="word-chips" dir="rtl" lang="ar">
-                                        @foreach($alignmentItems as $item)
-                                            @continue($item['status'] === 'extra')
-                                            <span class="word-chip word-chip--{{ $item['status'] }}"@if(!empty($item['heard']) && $item['status'] !== 'match') title="AI heard: {{ $item['heard'] }}"@endif>
-                                                <span class="word-chip-text">{{ $item['expected'] }}</span>
-                                                @if(in_array($item['status'], ['near', 'substitution'], true))
-                                                    <span class="word-chip-heard">heard: {{ $item['heard'] }}</span>
-                                                @elseif($item['status'] === 'missing')
-                                                    <span class="word-chip-heard">not heard</span>
-                                                @endif
-                                            </span>
-                                        @endforeach
-                                    </div>
-                                </div>
-
-                                @if($heardText)
+                                <div class="info-label"><i class="fas fa-wave-square" aria-hidden="true"></i> Quran Lab TajweedFormer V4 practice check</div>
+                                @if(!empty($report['heard_text']))
                                     <div class="check-block">
-                                        <div class="check-label">What the AI heard</div>
-                                        <div class="heard-line" dir="rtl" lang="ar">{{ $heardText }}</div>
+                                        <div class="check-label">What Quran Lab heard</div>
+                                        <div class="heard-line" dir="rtl" lang="ar">{{ $report['heard_text'] }}</div>
                                     </div>
                                 @endif
-
-                                @if(($alignmentSummary['extra'] ?? 0) > 0)
-                                    <p class="check-note">The AI also heard {{ (int) $alignmentSummary['extra'] }} extra word(s) that are not part of the expected passage.</p>
-                                @endif
-
-                                <p class="check-note">
-                                    <i class="fas fa-circle-info" aria-hidden="true"></i>
-                                    This is an AI practice check, not your teacher's grade. Speech recognition can mishear correct recitation, especially letters that sound similar. Amber words are close to what you recited; red words were not detected.
-                                </p>
-                            </div>
-
-                            @php
-                                $visibleRules = collect($ruleCards)->filter(function ($rule) use ($analysis) {
-                                    return is_array($analysis[$rule['key']] ?? null);
-                                });
-                                $applicableRules = $visibleRules->filter(function ($rule) use ($analysis) {
-                                    return !empty($analysis[$rule['key']]['rule_applicable']);
-                                });
-                            @endphp
-
-                            @if($visibleRules->isNotEmpty())
-                                <div class="transcription-panel rule-panel">
-                                    <div class="info-label"><i class="fas fa-chart-simple" aria-hidden="true"></i> Tajweed Rule Check</div>
-                                    @if($applicableRules->isEmpty())
-                                        <p class="rule-summary">Madd, Idgham Bila Ghunnah and Idgham Bi Ghunnah are not present in this passage.</p>
+                                @if(($report['status'] ?? '') === 'judged')
+                                    @if($findings)
+                                        <ul class="quranlab-findings">
+                                            @foreach($findings as $finding)
+                                                <li>{{ $finding }}</li>
+                                            @endforeach
+                                        </ul>
                                     @else
-                                    <div class="rule-grid">
-                                        @foreach($visibleRules as $rule)
-                                            @php
-                                                $data = $analysis[$rule['key']];
-                                                $applicable = !empty($data['rule_applicable']);
-                                                $percentage = max(0, min(100, (float) ($data['percentage'] ?? 0)));
-                                                $correctCount = (int) ($data[$rule['correct']] ?? 0);
-                                                $totalCount = (int) ($data[$rule['total']] ?? 0);
-                                            @endphp
-                                            <div class="rule-card {{ $applicable ? '' : 'rule-card--na' }}">
-                                                <div class="rule-card-head">
-                                                    <span class="rule-name"><i class="fas {{ $rule['icon'] }}" aria-hidden="true"></i> {{ $rule['label'] }}</span>
-                                                    @if($applicable)
-                                                        <span class="rule-pct">{{ round($percentage) }}%</span>
-                                                    @else
-                                                        <span class="rule-pct rule-pct--na">N/A</span>
-                                                    @endif
-                                                </div>
-                                                @if($applicable)
-                                                    <div class="rule-meter" role="presentation"><span style="width: {{ $percentage }}%"></span></div>
-                                                    <p class="rule-summary">{{ $correctCount }}/{{ $totalCount }} occurrence(s) heard correctly</p>
-                                                    @if(!empty($data['issues']))
-                                                        <ul class="rule-issues">
-                                                            @foreach($data['issues'] as $issue)
-                                                                <li>{{ $issue['word'] ?? '' }}{{ !empty($issue['issue']) ? ' — '.$issue['issue'] : '' }}</li>
-                                                            @endforeach
-                                                        </ul>
-                                                    @endif
-                                                @else
-                                                    <p class="rule-summary">Not present in this passage.</p>
-                                                @endif
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                    @if(!empty($analysis['madd_analysis']['rule_applicable']))
-                                        <p class="check-note check-note--subtle">
-                                            Madd is checked from the words the recognizer heard, not by measuring how long the vowel was held. If you elongated correctly but the recognizer missed the word, it can still be marked incorrect.
-                                        </p>
+                                        <p class="check-note">No supported signal crossed the current thresholds. This does not prove the recitation is correct.</p>
                                     @endif
-                                    @endif
-                                </div>
-                            @endif
-
-                        @elseif($submission->transcription)
-                            <div class="transcription-panel">
-                                <div class="info-label"><i class="fas fa-language" aria-hidden="true"></i> Transcription</div>
-                                <div class="transcription-arabic" dir="rtl" lang="ar">{{ $submission->transcription }}</div>
+                                    <p class="check-note"><i class="fas fa-circle-info" aria-hidden="true"></i> These preliminary signals are marked unverified by the model calibration. They are not a score or teacher grade.</p>
+                                @else
+                                    <p class="check-note">{{ $report['reason'] ?? 'No calibrated judgment was available for this recording.' }}</p>
+                                @endif
                             </div>
                         @endif
 

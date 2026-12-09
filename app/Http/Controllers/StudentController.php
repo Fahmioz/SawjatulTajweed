@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Student;
 use App\Models\Classroom;
-use App\Jobs\ProcessSubmissionAudio;
+use App\Models\PracticeSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class StudentController extends Controller
 {
@@ -159,6 +161,8 @@ class StudentController extends Controller
                 abort(403, 'You are not enrolled in this class.');
             }
             
+            $surahNumber = $assignment->surah ? $this->getSurahNumber($assignment->surah) : null;
+
             // Fetch the actual verses if surah is assigned
             $verses = null;
             if ($assignment->surah && $assignment->start_verse) {
@@ -192,24 +196,10 @@ class StudentController extends Controller
                 }
             }
             
-            // Plain expected text powers live word tracking and the pre-submit
-            // AI check. Prefer the fetched verses, then the stored snapshot.
-            $expectedPlain = '';
-            if (is_array($verses)) {
-                $expectedPlain = trim((string) ($verses['arabic_plain'] ?? ''));
-                if ($expectedPlain === '' && !empty($verses['arabic_html'])) {
-                    $expectedPlain = trim(strip_tags((string) $verses['arabic_html']));
-                }
-            }
-            if ($expectedPlain === '' && !empty($assignment->expected_recitation)) {
-                $expectedPlain = trim(strip_tags((string) $assignment->expected_recitation));
-            }
-            $expectedPlain = trim(html_entity_decode((string) $expectedPlain, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-
             $editingClosed = $submission && $this->submissionEditingClosed($assignment);
 
             \Log::info('Returning view with assignment data');
-            return view('assignment.submit', compact('assignment', 'verses', 'submission', 'expectedPlain', 'editingClosed'));
+            return view('assignment.submit', compact('assignment', 'verses', 'submission', 'surahNumber', 'editingClosed'));
             
         } catch (\Exception $e) {
             \Log::error('Error loading assignment submission page: ' . $e->getMessage());
@@ -264,9 +254,9 @@ class StudentController extends Controller
             try {
                 $validated = $request->validate([
                     'text_submission' => 'nullable|string',
-                    'transcription' => 'nullable|string',
+                    'transcription' => 'nullable|string|max:20000',
                     'recorded_audio' => 'nullable|string',
-                    'preview_token' => 'nullable|string|max:64',
+                    'quranlab_analysis' => 'nullable|json|max:65536',
                 ]);
 
                 if ($request->hasFile('audio_file')) {
@@ -322,17 +312,6 @@ class StudentController extends Controller
                 ])->withInput();
             }
 
-            // A preview token points at an audio file the student already had
-            // analyzed. Submitting it reuses that analysis instead of running
-            // the slow recognizer a second time.
-            $preview = $this->readPreview($request->input('preview_token'), Auth::id(), $assignment->assignment_id);
-
-            if ($request->filled('preview_token') && !$preview && !$hasNewAudio) {
-                return back()->withErrors([
-                    'error' => 'The checked recording expired before it was submitted. Please record again.',
-                ])->withInput();
-            }
-
             if (!$submission) {
                 $submission = new \App\Models\AssignmentSubmission();
                 $submission->assignment_id = $assignmentId;
@@ -357,47 +336,26 @@ class StudentController extends Controller
                 $submission->tajweed_analysis = null;
             }
 
-            if ($preview) {
-                try {
-                    $extension = preg_replace('/[^a-z0-9]/i', '', (string) ($preview['extension'] ?: 'webm')) ?: 'webm';
-                    $filename = time() . '_' . uniqid() . '.' . $extension;
-                    $submissionsDir = storage_path('app/public/submissions');
-                    if (!is_dir($submissionsDir)) {
-                        mkdir($submissionsDir, 0755, true);
-                    }
-
-                    $destination = $submissionsDir . '/' . $filename;
-                    if (!@copy($preview['audio_full_path'], $destination)) {
-                        throw new \RuntimeException('The checked recording could not be saved.');
-                    }
-
-                    $submission->audio_file_path = 'submissions/' . $filename;
-                    $submission->save();
-
-                    $job = new ProcessSubmissionAudio(0);
-                    $job->persistAnalysis($submission, $preview['analysis']);
-
-                    if ($previousAudioPath && $previousAudioPath !== $submission->audio_file_path) {
-                        $this->removeStoredAudio($previousAudioPath);
-                    }
-
-                    $this->discardPreview($preview['token'], $preview['extension']);
-
-                    return redirect()->route('assignment.show', $assignment->assignment_id)
-                        ->with('success', 'Assignment submitted with your checked recitation.');
-                } catch (\Throwable $e) {
-                    \Log::error('Failed to submit previewed audio: ' . $e->getMessage());
-                    return back()->withErrors([
-                        'error' => 'The checked recording could not be submitted. Please record again.',
-                    ])->withInput();
-                }
-            }
-
             if ($request->has('transcription') && !empty(trim($request->transcription))) {
                 $submission->transcription = trim($request->transcription);
-                \Log::info('[OK] Transcription saved from request: ' . substr($submission->transcription, 0, 150));
-            } else {
-                \Log::info('[WARN] No transcription received in request');
+            }
+
+            if ($request->filled('quranlab_analysis')) {
+                $report = json_decode($validated['quranlab_analysis'], true);
+                if (is_array($report)
+                    && in_array($report['status'] ?? null, ['judged', 'heard-only', 'unavailable'], true)
+                    && (($report['status'] ?? null) !== 'judged' || is_array($report['result'] ?? null))) {
+                    $submission->tajweed_analysis = [
+                        'source' => 'quranlab-web-sdk',
+                        'validation' => 'unverified',
+                        'report' => $report,
+                    ];
+                } else {
+                    \Log::warning('Discarded invalid Quran Lab report for assignment submission.', [
+                        'assignment_id' => $assignmentId,
+                        'student_id' => Auth::id(),
+                    ]);
+                }
             }
 
             if ($request->has('recorded_audio') && !empty($request->recorded_audio)) {
@@ -479,25 +437,8 @@ class StudentController extends Controller
                 throw new \Exception('Failed to save submission: ' . $e->getMessage());
             }
 
-            if ($submission->audio_file_path) {
-                try {
-                    \Log::info('Processing audio synchronously for submission #' . $submission->id);
-
-                    ProcessSubmissionAudio::dispatchSync($submission->id);
-
-                    \Log::info('[OK] Audio processed successfully');
-                    return redirect()->route('classroom.show', $assignment->class_id)
-                        ->with('success', 'Assignment submitted and analyzed successfully!');
-                } catch (\Exception $e) {
-                    \Log::error('Audio processing failed: ' . $e->getMessage());
-                    return redirect()->route('classroom.show', $assignment->class_id)
-                        ->with('warning', 'Assignment submitted but analysis failed. Teacher will grade manually.');
-                }
-            }
-
-            \Log::info('[OK] Text submission saved successfully (no audio)');
-            return redirect()->route('classroom.show', $assignment->class_id)
-                ->with('success', 'Assignment submitted successfully!');
+            return redirect()->route('assignment.show', $assignment->assignment_id)
+                ->with('success', 'Assignment submitted. Any available TajweedFormer feedback is for practice only; your teacher grades separately.');
         } catch (\Exception $e) {
             \Log::error('=== Assignment Submission FAILED ===');
             \Log::error('Error: ' . $e->getMessage());
@@ -524,262 +465,6 @@ class StudentController extends Controller
      * submits, storeSubmission() reuses this exact analysis instead of running
      * the recognizer a second time.
      */
-    public function previewSubmission(Request $request, $assignmentId)
-    {
-        set_time_limit(600);
-
-        try {
-            $assignment = \App\Models\Assignment::with('classroom')->findOrFail($assignmentId);
-            $student = Student::find(Auth::id());
-
-            if (!$student || !$student->classrooms()->where('class_id', $assignment->class_id)->exists()) {
-                return response()->json(['error' => 'You are not enrolled in this class.'], 403);
-            }
-
-            $existing = \App\Models\AssignmentSubmission::where('assignment_id', $assignment->assignment_id)
-                ->where('student_id', Auth::id())
-                ->first();
-
-            if ($existing && $this->submissionEditingClosed($assignment)) {
-                return response()->json([
-                    'error' => 'The due date for this assignment has passed, so this submission can no longer be edited.',
-                ], 423);
-            }
-
-            $payload = $this->audioPayloadFromRequest($request);
-            if ($payload === null) {
-                return response()->json(['error' => 'Record your recitation or choose an audio file first.'], 422);
-            }
-
-            [$binary, $extension] = $payload;
-
-            if (strlen($binary) < 4096) {
-                return response()->json(['error' => 'That recording is too short to check. Please recite the passage and try again.'], 422);
-            }
-
-            if (strlen($binary) > 10 * 1024 * 1024) {
-                return response()->json(['error' => 'That recording is too large to check. Please keep it under 10 MB.'], 422);
-            }
-
-            $token = bin2hex(random_bytes(24));
-            $publicDir = storage_path('app/public/previews');
-            if (!is_dir($publicDir)) {
-                mkdir($publicDir, 0755, true);
-            }
-
-            $relativePath = 'previews/' . $token . '.' . $extension;
-            $fullPath = storage_path('app/public/' . $relativePath);
-
-            if (file_put_contents($fullPath, $binary) === false) {
-                return response()->json(['error' => 'The recording could not be saved for checking.'], 500);
-            }
-
-            $job = new ProcessSubmissionAudio(0);
-            $analysis = $job->analyzeStoredAudio($relativePath, $assignment);
-
-            $expected = (string) ($analysis['expected_text'] ?? '');
-            $heard = (string) ($analysis['whisper_transcription_raw']
-                ?? $analysis['whisper_transcription']
-                ?? $analysis['transcribed_text']
-                ?? '');
-            $alignment = \App\Services\ArabicTextAligner::compare($expected, $heard);
-
-            $metaDir = storage_path('app/previews');
-            if (!is_dir($metaDir)) {
-                mkdir($metaDir, 0755, true);
-            }
-
-            file_put_contents(
-                $metaDir . '/' . $token . '.json',
-                json_encode([
-                    'user_id' => Auth::id(),
-                    'assignment_id' => $assignment->assignment_id,
-                    'audio_path' => $relativePath,
-                    'extension' => $extension,
-                    'created_at' => time(),
-                    'analysis' => $analysis,
-                ], JSON_UNESCAPED_UNICODE)
-            );
-
-            $this->cleanupPreviewCache();
-
-            return response()->json([
-                'token' => $token,
-                'analysis' => $this->buildPreviewPayload($analysis, $alignment, $expected, $heard),
-            ]);
-        } catch (\Throwable $e) {
-            \Log::error('Preview analysis failed: ' . $e->getMessage());
-            \Log::error('Stack trace: ' . $e->getTraceAsString());
-
-            return response()->json([
-                'error' => 'The AI check could not finish. You can still submit your recording; your teacher will review it.',
-            ], 500);
-        }
-    }
-
-    private function audioPayloadFromRequest(Request $request): ?array
-    {
-        if ($request->hasFile('audio_file')) {
-            $file = $request->file('audio_file');
-            if (!$file || !$file->isValid()) {
-                return null;
-            }
-
-            $mime = (string) $file->getMimeType();
-            $extension = strtolower((string) ($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'webm'));
-            $extension = preg_replace('/[^a-z0-9]/i', '', $extension) ?: 'webm';
-
-            $allowedExtensions = ['webm', 'mp3', 'wav', 'm4a', 'mp4', 'ogg', 'oga', 'opus', 'aac', 'flac', 'mpeg'];
-            $looksLikeAudio = str_starts_with($mime, 'audio/')
-                || str_starts_with($mime, 'video/')
-                || in_array($extension, $allowedExtensions, true);
-
-            if (!$looksLikeAudio) {
-                return null;
-            }
-
-            if ($file->getSize() > 10 * 1024 * 1024) {
-                return null;
-            }
-
-            $binary = file_get_contents($file->getRealPath());
-            return $binary !== false ? [$binary, $extension] : null;
-        }
-
-        if ($request->filled('recorded_audio')) {
-            $data = (string) $request->input('recorded_audio');
-
-            if (preg_match('/^data:(?:audio|video)\/([^;,]+)(?:;codecs=[^;,]+)?;base64,(.+)$/s', $data, $matches)) {
-                $extension = strtolower($matches[1]);
-                $extension = $extension === 'mpeg' ? 'mp3' : $extension;
-                $extension = preg_replace('/[^a-z0-9]/i', '', $extension) ?: 'webm';
-
-                $binary = base64_decode($matches[2], true);
-                return $binary !== false ? [$binary, $extension] : null;
-            }
-
-            $binary = base64_decode($data, true);
-            return $binary !== false ? [$binary, 'webm'] : null;
-        }
-
-        return null;
-    }
-
-    private function buildPreviewPayload(array $analysis, array $alignment, string $expected, string $heard): array
-    {
-        $overall = $analysis['overall_score'] ?? [];
-        $ai = $analysis['ai_feedback'] ?? [];
-
-        $ruleDefinitions = [
-            'madd_analysis' => ['label' => 'Madd (Elongation)', 'icon' => 'fa-water'],
-            'idgham_bila_ghunnah_analysis' => ['label' => 'Idgham Bila Ghunnah', 'icon' => 'fa-wave-square'],
-            'idgham_bi_ghunnah_analysis' => ['label' => 'Idgham Bi Ghunnah', 'icon' => 'fa-water'],
-        ];
-
-        $rules = [];
-        foreach ($ruleDefinitions as $key => $definition) {
-            $rule = $analysis[$key] ?? null;
-            if (!is_array($rule)) {
-                continue;
-            }
-
-            $applicable = !empty($rule['rule_applicable']);
-            $rules[] = [
-                'key' => $key,
-                'label' => $definition['label'],
-                'icon' => $definition['icon'],
-                'applicable' => $applicable,
-                'percentage' => $applicable ? round((float) ($rule['percentage'] ?? 0)) : null,
-                'summary' => $rule['rule_feedback'] ?? ($applicable ? '' : 'Not present in this passage.'),
-                'issues' => array_slice((array) ($rule['issues'] ?? []), 0, 4),
-            ];
-        }
-
-        return [
-            'score' => isset($overall['score']) ? (int) round((float) $overall['score']) : null,
-            'word_accuracy' => isset($overall['word_accuracy']) ? (int) round((float) $overall['word_accuracy']) : null,
-            'grade' => $overall['grade'] ?? null,
-            'feedback' => $overall['feedback'] ?? null,
-            'expected' => $expected,
-            'heard' => $heard,
-            'alignment' => $alignment,
-            'rules' => $rules,
-            'ai_feedback' => [
-                'summary' => $ai['summary'] ?? null,
-                'improvements' => array_values((array) ($ai['improvements'] ?? [])),
-                'next_steps' => $ai['next_steps'] ?? null,
-            ],
-            'duration' => isset($analysis['audio_duration']) ? round((float) $analysis['audio_duration'], 1) : null,
-        ];
-    }
-
-    private function readPreview($token, int $userId, int $assignmentId): ?array
-    {
-        $token = (string) $token;
-        if (!preg_match('/^[a-f0-9]{48}$/', $token)) {
-            return null;
-        }
-
-        $metaPath = storage_path('app/previews/' . $token . '.json');
-        if (!is_file($metaPath)) {
-            return null;
-        }
-
-        $meta = json_decode((string) file_get_contents($metaPath), true);
-        if (!is_array($meta)) {
-            return null;
-        }
-
-        if ((int) ($meta['user_id'] ?? 0) !== $userId || (int) ($meta['assignment_id'] ?? 0) !== $assignmentId) {
-            return null;
-        }
-
-        if ((int) ($meta['created_at'] ?? 0) < time() - 6 * 3600) {
-            $this->discardPreview($token, (string) ($meta['extension'] ?? 'webm'));
-            return null;
-        }
-
-        $audioFullPath = storage_path('app/public/' . (string) ($meta['audio_path'] ?? ''));
-        if (!is_file($audioFullPath)) {
-            return null;
-        }
-
-        $meta['token'] = $token;
-        $meta['audio_full_path'] = $audioFullPath;
-        return $meta;
-    }
-
-    private function discardPreview($token, $extension): void
-    {
-        $token = (string) $token;
-        if (!preg_match('/^[a-f0-9]{48}$/', $token)) {
-            return;
-        }
-
-        $extension = preg_replace('/[^a-z0-9]/i', '', (string) $extension) ?: 'webm';
-
-        @unlink(storage_path('app/previews/' . $token . '.json'));
-        @unlink(storage_path('app/public/previews/' . $token . '.' . $extension));
-        @unlink(storage_path('app/public/previews/' . $token . '_converted.wav'));
-    }
-
-    private function cleanupPreviewCache(): void
-    {
-        $metaFiles = glob(storage_path('app/previews/*.json')) ?: [];
-        $expiredBefore = time() - 6 * 3600;
-
-        foreach ($metaFiles as $metaFile) {
-            if (@filemtime($metaFile) >= $expiredBefore) {
-                continue;
-            }
-
-            $token = basename($metaFile, '.json');
-            $meta = json_decode((string) @file_get_contents($metaFile), true);
-            $extension = is_array($meta) ? (string) ($meta['extension'] ?? 'webm') : 'webm';
-            $this->discardPreview($token, $extension);
-        }
-    }
-
     private function submissionEditingClosed($assignment): bool
     {
         return !empty($assignment->due_date) && now()->greaterThan($assignment->due_date);
@@ -1113,338 +798,118 @@ class StudentController extends Controller
 
     public function submitPractice(Request $request)
     {
-        try {
-            \Log::info('=== Practice Submission Started ===');
-            \Log::info('Has recorded_audio: ' . ($request->has('recorded_audio') ? 'Yes' : 'No'));
-            \Log::info('Has audio_file: ' . ($request->hasFile('audio_file') ? 'Yes' : 'No'));
-            
-            $validated = $request->validate([
-                'audio_file' => 'nullable|file|max:10240',
-                'recorded_audio' => 'nullable|string',
-                'surah_number' => 'required|integer',
-                'ayah_number' => 'required|integer',
-                'expected_text' => 'required|string',
-                'reference_audio_url' => 'nullable|url',
-                'tajweed_text' => 'nullable|string',
-            ]);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            \Log::error('Validation failed: ' . json_encode($e->errors()));
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed: ' . json_encode($e->errors()),
-            ], 422);
-        } catch (\Exception $e) {
-            \Log::error('Practice submission error: ' . $e->getMessage());
-            \Log::error('Stack trace: ' . $e->getTraceAsString());
-            return response()->json([
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage(),
-            ], 500);
+        $validated = $request->validate([
+            'audio_file' => 'required|file|max:10240',
+            'surah_number' => 'required|integer|min:1|max:114',
+            'ayah_number' => 'required|integer|min:1|max:286',
+            'transcription' => 'nullable|string|max:20000',
+            'quranlab_analysis' => 'nullable|json|max:65536',
+        ]);
+
+        $report = null;
+        if (!empty($validated['quranlab_analysis'])) {
+            $report = json_decode($validated['quranlab_analysis'], true);
+            if (!is_array($report)
+                || !in_array($report['status'] ?? null, ['judged', 'heard-only', 'unavailable'], true)
+                || (($report['status'] ?? null) === 'judged' && !is_array($report['result'] ?? null))) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The browser feedback payload is invalid. The audio was not saved.',
+                ], 422);
+            }
         }
 
+        $file = $request->file('audio_file');
+        if (!$file || !$file->isValid()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The recording upload is invalid.',
+            ], 422);
+        }
+
+        $extension = strtolower((string) ($file->getClientOriginalExtension() ?: 'webm'));
+        $extension = preg_replace('/[^a-z0-9]/', '', $extension) ?: 'webm';
+        $filename = bin2hex(random_bytes(16)) . '.' . $extension;
+        $audioPath = null;
+
         try {
-            $audioPath = null;
-            
-            // Handle live recording (base64 audio data)
-            if ($request->has('recorded_audio') && !empty($request->recorded_audio)) {
-                $audioData = $request->recorded_audio;
-                
-                \Log::info('Processing practice live recording (base64)');
-                \Log::info('Audio data prefix: ' . substr($audioData, 0, 50));
-                
-                // Extract the base64 encoded binary data - handles codecs parameter
-                if (preg_match('/^data:audio\/([^;,]+)(?:;codecs=[^;,]+)?;base64,(.+)$/', $audioData, $matches)) {
-                    $extension = $matches[1];
-                    $data = base64_decode($matches[2]);
-                    
-                    \Log::info('Audio format detected: ' . $extension . ', Data size: ' . strlen($data) . ' bytes');
-                    
-                    if ($extension === 'webm') {
-                        $extension = 'webm'; // Keep as webm
-                    }
-                    
-                    $filename = time() . '_' . uniqid() . '.' . $extension;
-                    $destinationPath = storage_path('app/public/practice_recordings');
-                    
-                    if (!file_exists($destinationPath)) {
-                        mkdir($destinationPath, 0755, true);
-                    }
-                    
-                    $fullPath = $destinationPath . '/' . $filename;
-                    
-                    if (file_put_contents($fullPath, $data)) {
-                        $audioPath = 'practice_recordings/' . $filename;
-                        \Log::info('[OK] Practice recording saved: ' . $audioPath);
-                    } else {
-                        \Log::error('Failed to save practice recording');
-                    }
-                } else {
-                    \Log::error('Invalid audio data format from practice recording');
-                    \Log::error('Expected format: data:audio/TYPE;base64,DATA');
-                    \Log::error('Received format: ' . substr($audioData, 0, 100));
-                }
-            }
-            // Handle uploaded audio file (Blob via FormData)
-            elseif ($request->hasFile('audio_file')) {
-                \Log::info('Processing uploaded audio file');
-                
-                $file = $request->file('audio_file');
-                \Log::info('File original name: ' . $file->getClientOriginalName());
-                \Log::info('File size: ' . $file->getSize() . ' bytes');
-                \Log::info('File mime type: ' . $file->getMimeType());
-                \Log::info('File extension: ' . $file->getClientOriginalExtension());
-                \Log::info('File is valid: ' . ($file->isValid() ? 'Yes' : 'No'));
-                \Log::info('File temp path: ' . $file->getPathname());
-                
-                if ($file->isValid() && $file->getSize() > 0) {
-                    // Manual file save to avoid path issues
-                    $extension = $file->getClientOriginalExtension() ?: 'webm';
-                    $filename = time() . '_' . uniqid() . '.' . $extension;
-                    $destinationPath = storage_path('app/public/practice_recordings');
-                    
-                    if (!file_exists($destinationPath)) {
-                        mkdir($destinationPath, 0755, true);
-                        \Log::info('Created directory: ' . $destinationPath);
-                    }
-                    
-                    $fullPath = $destinationPath . '/' . $filename;
-                    
-                    if ($file->move($destinationPath, $filename)) {
-                        $audioPath = 'practice_recordings/' . $filename;
-                        \Log::info('[OK] Audio file stored: ' . $audioPath);
-                    } else {
-                        \Log::error('Failed to move uploaded file');
-                    }
-                } else {
-                    \Log::error('File is invalid or empty');
-                }
-            }
-            
+            $audioPath = $file->storeAs('practice_recordings', $filename, 'public');
             if (!$audioPath) {
-                \Log::error('No valid audio file - audioPath is null');
-                throw new \Exception('No audio file provided or file upload failed');
-            }
-            
-            \Log::info('Audio path ready: ' . $audioPath);
-
-            // Call Python analyzer for proper Tajweed analysis
-            $fullAudioPath = storage_path('app/public/' . $audioPath);
-            
-            // Download reference audio if provided
-            $referenceAudioPath = null;
-            if ($request->has('reference_audio_url') && !empty($request->reference_audio_url)) {
-                try {
-                    \Log::info('Downloading reference audio from: ' . $request->reference_audio_url);
-                    
-                    $referenceUrl = $request->reference_audio_url;
-                    $referenceContent = file_get_contents($referenceUrl);
-                    
-                    if ($referenceContent !== false) {
-                        $referenceFilename = 'ref_' . time() . '_' . uniqid() . '.mp3';
-                        $referencePath = storage_path('app/public/practice_recordings/' . $referenceFilename);
-                        
-                        if (file_put_contents($referencePath, $referenceContent)) {
-                            $referenceAudioPath = $referencePath;
-                            \Log::info('[OK] Reference audio downloaded: ' . $referenceAudioPath);
-                        }
-                    }
-                } catch (\Exception $e) {
-                    \Log::warning('Failed to download reference audio: ' . $e->getMessage());
-                }
-            }
-            
-            try {
-                \Log::info('Starting Tajweed analysis for practice session');
-                \Log::info('Audio file: ' . $fullAudioPath);
-                \Log::info('Expected text: ' . substr($request->expected_text, 0, 50));
-                \Log::info('Reference audio: ' . ($referenceAudioPath ? 'Yes' : 'No'));
-
-                // The local Whisper analyzer can take longer than PHP's default
-                // request limit on the first run while its model is loaded.
-                set_time_limit(180);
-                
-                // Run Python analyzer with reference audio
-                $pythonCmd = $this->getPythonCommand();
-                $analyzerPath = base_path('python/tajweed_analyzer.py');
-                
-                // Pass the key through proc_open's environment instead of prefixing
-                // the command. The latter is not valid command syntax on Windows.
-                $openaiKey = config('services.openai.api_key');
-                $processEnv = getenv();
-                if ($openaiKey) {
-                    $processEnv['OPENAI_API_KEY'] = $openaiKey;
-                    \Log::info('OpenAI API key configured: Yes');
-                } else {
-                    \Log::warning('OpenAI API key not configured - AI feedback will be unavailable');
-                }
-                $openaiBaseUrl = config('services.openai.base_url');
-                if ($openaiBaseUrl) {
-                    $processEnv['OPENAI_BASE_URL'] = $openaiBaseUrl;
-                }
-                $openaiModel = config('services.openai.model');
-                if ($openaiModel) {
-                    $processEnv['OPENAI_MODEL'] = $openaiModel;
-                }
-                
-                $command = sprintf(
-                    '%s %s %s %s',
-                    escapeshellarg($pythonCmd),
-                    escapeshellarg($analyzerPath),
-                    escapeshellarg($fullAudioPath),
-                    escapeshellarg($request->expected_text)
-                );
-                
-                // Add reference audio if available
-                if ($referenceAudioPath) {
-                    $command .= ' --reference=' . escapeshellarg($referenceAudioPath);
-                }
-
-                // Pass tajweed-colored HTML so Python can detect rules from the markup.
-                $tajweedText = $request->input('tajweed_text', '');
-                if (!empty($tajweedText)) {
-                    $command .= ' --tajweed=' . escapeshellarg($tajweedText);
-                }
-                
-                \Log::info('Executing Python command: ' . $command);
-                
-                // Use proc_open for better output control
-                $descriptorspec = [
-                    0 => ["pipe", "r"],
-                    1 => ["pipe", "w"],
-                    2 => ["pipe", "w"]
-                ];
-                
-                $process = proc_open($command, $descriptorspec, $pipes, null, $processEnv);
-                
-                if (is_resource($process)) {
-                    fclose($pipes[0]);
-                    $output = stream_get_contents($pipes[1]);
-                    $errors = stream_get_contents($pipes[2]);
-                    fclose($pipes[1]);
-                    fclose($pipes[2]);
-                    $exitCode = proc_close($process);
-                    
-                    if (!empty($errors)) {
-                        \Log::warning('Python stderr: ' . $errors);
-                    }
-                    \Log::info('Python exit code: ' . $exitCode);
-                } else {
-                    throw new \Exception('Failed to execute Python process');
-                }
-                
-                \Log::info('Python output: ' . $output);
-                \Log::info('Python output length: ' . strlen($output));
-                
-                // Check if output is empty
-                if (empty(trim($output))) {
-                    throw new \Exception('Python returned empty output');
-                }
-                
-                $analysisResult = json_decode($output, true);
-                
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    \Log::error('JSON parsing failed: ' . json_last_error_msg());
-                    \Log::error('Raw output (first 500 chars): ' . substr($output, 0, 500));
-                    throw new \Exception('Failed to parse Python analysis output');
-                }
-                
-                // Check if audio was detected as silent / empty
-                if (!empty($analysisResult['is_silent'])) {
-                    \Log::warning('Silent audio detected: ' . ($analysisResult['error'] ?? 'No audio content'));
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'No audio was detected in your recording. Please check your microphone and try again.',
-                    ], 422);
-                }
-
-                // Check if there's an error in the analysis result
-                if (isset($analysisResult['error'])) {
-                    \Log::error('Python analysis error: ' . $analysisResult['error']);
-                    if (isset($analysisResult['traceback'])) {
-                        \Log::error('Python traceback: ' . $analysisResult['traceback']);
-                    }
-                    throw new \Exception('Python analysis failed: ' . $analysisResult['error']);
-                }
-                
-                // Use the overall_score from Python analyzer
-                $overallScore = isset($analysisResult['overall_score']['score']) 
-                    ? round($analysisResult['overall_score']['score']) 
-                    : 0;
-                
-                // Get individual scores from analysis
-                $maddScore = $analysisResult['madd_analysis']['percentage'] ?? 0;
-                $noonSakinScore = $analysisResult['noon_sakin_analysis']['percentage'] ?? 0;
-                
-                // If overall score is 0, try calculating from individual scores
-                // A genuine zero from speech recognition must stay zero; only use the
-                // acoustic fallback when no transcription was available at all.
-                
-                // Use AI feedback if available, otherwise use overall_score feedback from Python
-                $feedback = '';
-                if (isset($analysisResult['ai_feedback']['summary'])) {
-                    $feedback = $analysisResult['ai_feedback']['summary'];
-                } elseif (isset($analysisResult['overall_score']['feedback'])) {
-                    $feedback = $analysisResult['overall_score']['feedback'];
-                } else {
-                    // Fallback to generic feedback only if Python provides nothing
-                    if ($overallScore >= 90) {
-                        $feedback = 'Excellent recitation! Your Tajweed is very strong. Keep up the great work!';
-                    } elseif ($overallScore >= 80) {
-                        $feedback = 'Very good recitation! Minor improvements in elongation and articulation will make it even better.';
-                    } elseif ($overallScore >= 70) {
-                        $feedback = 'Good effort! Focus on practicing the rules of Madd and proper pronunciation of Makharij.';
-                    } else {
-                        $feedback = 'Keep practicing! Review the Tajweed rules and listen carefully to the reference audio.';
-                    }
-                }
-                
-                $formattedAnalysis = [
-                    'accuracy_score' => $overallScore,
-                    'details' => [
-                        'pronunciation' => $analysisResult['overall_score']['pronunciation_accuracy'] ?? $overallScore,
-                        'reference_similarity' => $analysisResult['overall_score']['reference_similarity'] ?? $overallScore,
-                        'tajweed_rules' => $analysisResult['overall_score']['tajweed_rules_score'] ?? $maddScore,
-                    ],
-                    'feedback' => $feedback,
-                    'python_analysis' => $analysisResult,
-                ];
-                
-                \Log::info('Practice analysis completed: ' . $overallScore . '%');
-                
-            } catch (\Exception $e) {
-                \Log::error('Python analysis failed: ' . $e->getMessage());
-                
-                throw new \RuntimeException(
-                    'Audio analysis is unavailable. Please try again after the analyzer is repaired.'
-                );
+                throw new \RuntimeException('The practice recording could not be stored.');
             }
 
-            // Store practice record in database
-            $practiceId = \DB::table('practice_sessions')->insertGetId([
+            $storedAnalysis = is_array($report)
+                ? [
+                    'source' => 'quranlab-web-sdk',
+                    'validation' => 'unverified',
+                    'report' => $report,
+                ]
+                : null;
+
+            $session = \App\Models\PracticeSession::create([
                 'student_id' => Auth::id(),
-                'surah_number' => $request->surah_number,
-                'ayah_number' => $request->ayah_number,
+                'surah_number' => $validated['surah_number'],
+                'ayah_number' => $validated['ayah_number'],
                 'audio_path' => basename($audioPath),
-                'accuracy_score' => $formattedAnalysis['accuracy_score'],
-                'created_at' => now(),
-                'updated_at' => now(),
+                'accuracy_score' => null,
+                'tajweed_analysis' => $storedAnalysis,
             ]);
-            
-            // Log practice errors for progress tracking (simplified)
-            $this->logPracticeErrors($practiceId, $formattedAnalysis);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Recording analyzed successfully!',
+                'message' => 'Practice recording saved.',
                 'audio_path' => $audioPath,
-                'analysis' => $formattedAnalysis,
+                'practice_session_id' => $session->id,
+                'analysis' => $report,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($audioPath) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($audioPath);
+            }
+            \Log::error('Practice recording save failed: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'Error analyzing recording: ' . $e->getMessage(),
+                'message' => 'The practice recording could not be saved.',
             ], 500);
         }
+    }
+
+    public function destroyPractice(int $practiceSession)
+    {
+        $session = PracticeSession::where('student_id', Auth::id())->find($practiceSession);
+        if (!$session) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This saved practice take could not be found.',
+            ], 404);
+        }
+
+        $audioPath = 'practice_recordings/' . basename($session->audio_path);
+        $disk = Storage::disk('public');
+
+        try {
+            DB::transaction(function () use ($session, $audioPath, $disk) {
+                $session->delete();
+                if ($disk->exists($audioPath) && !$disk->delete($audioPath)) {
+                    throw new \RuntimeException('The saved practice audio could not be deleted.');
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::error('Practice recording deletion failed: ' . $e->getMessage(), [
+                'practice_session_id' => $session->id,
+                'student_id' => Auth::id(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'We could not delete this saved take. Please try again.',
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'The saved recording and feedback were deleted.',
+        ]);
     }
 
     public function create()
@@ -1586,115 +1051,6 @@ class StudentController extends Controller
 
     /**
      * Analyze Tajweed rules using Qurancdn data and Python audio analysis.
-     */
-    private function analyzeTajweed($audioPath, $transcription, $surah, $startVerse, $endVerse)
-    {
-        $fullPath = storage_path('app/public/' . $audioPath);
-        
-        if (!file_exists($fullPath)) {
-            throw new \Exception('Audio file not found for Tajweed analysis: ' . $fullPath);
-        }
-
-        // Get correct Quranic text from Qurancdn
-        $correctText = $this->getQuranText($surah, $startVerse, $endVerse);
-        
-        // Get tajweed-colored text for display
-        $tajweedText = $this->getQuranTajweedText($surah, $startVerse, $endVerse);
-        
-        // Get reference audio URLs
-        $referenceAudioUrls = $this->getQuranAudioUrls($surah, $startVerse, $endVerse);
-        
-        // Get first reference audio URL for comparison
-        $firstReferenceUrl = !empty($referenceAudioUrls) && isset($referenceAudioUrls[0]['url']) 
-            ? $referenceAudioUrls[0]['url'] 
-            : null;
-        
-        \Log::info('Expected Quranic text for analysis: ' . $correctText);
-        \Log::info('Tajweed-colored text: ' . $tajweedText);
-        \Log::info('Reference audio URL: ' . ($firstReferenceUrl ?? 'none'));
-        
-        // Run Python audio analysis with expected text AND reference audio
-        $audioAnalysis = $this->runPythonAudioAnalysis($fullPath, $correctText, $firstReferenceUrl);
-        
-        \Log::info('Audio analysis result: ' . json_encode($audioAnalysis));
-        
-        // Calculate text accuracy if whisper transcription is available
-        $textAccuracy = 0;
-        if (isset($audioAnalysis['whisper_transcription']) && !empty($audioAnalysis['whisper_transcription'])) {
-            $similarity = 0;
-            similar_text(
-                $this->normalizeArabicText($correctText),
-                $this->normalizeArabicText($audioAnalysis['whisper_transcription']),
-                $similarity
-            );
-            $textAccuracy = round($similarity, 2);
-            \Log::info('Text accuracy calculated: ' . $textAccuracy . '%');
-        }
-        
-        // Use Python analysis directly (it now handles all 3 rules)
-        $result = [
-            'audio_file' => $audioPath,
-            'duration' => $audioAnalysis['duration'] ?? 0,
-            'expected_text' => $correctText,
-            'tajweed_text' => $tajweedText, // Colored text with tajweed markers
-            'reference_audio' => $referenceAudioUrls, // Reference recitation URLs
-            'transcribed_text' => $transcription,
-            'text_accuracy' => $textAccuracy,
-            'whisper_transcription' => $audioAnalysis['whisper_transcription'] ?? null, // Tarteel Whisper output
-            'rules_detected' => $audioAnalysis['rules_detected'] ?? [
-                'madd' => true,
-                'idgham_bila_ghunnah' => true,
-                'idgham_bi_ghunnah' => true,
-            ],
-            'madd_analysis' => $audioAnalysis['madd_analysis'] ?? [
-                'total_elongations' => 0,
-                'correct_elongations' => 0,
-                'percentage' => 0,
-                'issues' => []
-            ],
-            'idgham_bila_ghunnah_analysis' => $audioAnalysis['idgham_bila_ghunnah_analysis'] ?? [
-                'total_occurrences' => 0,
-                'correct_pronunciation' => 0,
-                'percentage' => 0,
-                'issues' => []
-            ],
-            'idgham_bi_ghunnah_analysis' => $audioAnalysis['idgham_bi_ghunnah_analysis'] ?? [
-                'total_occurrences' => 0,
-                'correct_pronunciation' => 0,
-                'percentage' => 0,
-                'issues' => []
-            ],
-            'overall_score' => $audioAnalysis['overall_score'] ?? [
-                'score' => 0,
-                'grade' => 'Needs Improvement',
-                'feedback' => 'Analysis could not be completed'
-            ],
-            'ai_feedback' => $audioAnalysis['ai_feedback'] ?? null, // OpenAI generated feedback
-        ];
-        
-        // Old noon_sakin_analysis for backward compatibility (map from new structure)
-        $result['noon_sakin_analysis'] = [
-            'total_occurrences' => 
-                ($audioAnalysis['idgham_bila_ghunnah_analysis']['total_occurrences'] ?? 0) +
-                ($audioAnalysis['idgham_bi_ghunnah_analysis']['total_occurrences'] ?? 0),
-            'correct_pronunciation' => 
-                ($audioAnalysis['idgham_bila_ghunnah_analysis']['correct_pronunciation'] ?? 0) +
-                ($audioAnalysis['idgham_bi_ghunnah_analysis']['correct_pronunciation'] ?? 0),
-            'issues' => array_merge(
-                $audioAnalysis['idgham_bila_ghunnah_analysis']['issues'] ?? [],
-                $audioAnalysis['idgham_bi_ghunnah_analysis']['issues'] ?? []
-            ),
-            'percentage' => round((
-                ($audioAnalysis['idgham_bila_ghunnah_analysis']['percentage'] ?? 0) +
-                ($audioAnalysis['idgham_bi_ghunnah_analysis']['percentage'] ?? 0)
-            ) / 2, 2),
-        ];
-        
-        return $result;
-    }
-    
-    /**
-     * Fetch a verse range from Qurancdn and normalize it for UI and analysis.
      */
     private function fetchQuranVerseRange($surah, $startVerse, $endVerse)
     {
@@ -1838,68 +1194,6 @@ class StudentController extends Controller
 
     /**
      * Get plain Quran text for analysis.
-     */
-    private function getQuranText($surah, $startVerse, $endVerse)
-    {
-        $verseData = $this->fetchQuranVerseRange($surah, $startVerse, $endVerse);
-
-        return $verseData['arabic_plain'] ?? '';
-    }
-    
-    /**
-     * Get tajweed-formatted Quran text for display.
-     */
-    private function getQuranTajweedText($surah, $startVerse, $endVerse)
-    {
-        $verseData = $this->fetchQuranVerseRange($surah, $startVerse, $endVerse);
-
-        return $verseData['arabic_html'] ?? '';
-    }
-    
-    /**
-     * Get reference audio URLs from quran.com Alafasy source.
-     */
-    private function getQuranAudioUrls($surah, $startVerse, $endVerse)
-    {
-        $verseData = $this->fetchQuranVerseRange($surah, $startVerse, $endVerse);
-
-        return $verseData['audio_urls'] ?? [];
-    }
-    
-    /**
-     * Download reference audio from a verse audio URL.
-     */
-    private function downloadReferenceAudio($audioUrl)
-    {
-        // Create temp directory if doesn't exist
-        $tempDir = storage_path('app/temp_reference_audio');
-        if (!file_exists($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
-        
-        // Generate unique filename
-        $filename = 'ref_' . md5($audioUrl) . '.mp3';
-        $filepath = $tempDir . '/' . $filename;
-        
-        // Check if already downloaded
-        if (file_exists($filepath)) {
-            return $filepath;
-        }
-        
-        // Download the audio file
-        $audioContent = @file_get_contents($audioUrl);
-        if ($audioContent === false) {
-            throw new \Exception("Failed to download reference audio from: $audioUrl");
-        }
-        
-        // Save to file
-        file_put_contents($filepath, $audioContent);
-        
-        return $filepath;
-    }
-    
-    /**
-     * Get surah number from name
      */
     private function getSurahNumber($surahName)
     {
@@ -2046,617 +1340,35 @@ class StudentController extends Controller
         return null;
     }
     
-    /**
-     * Run Python audio analysis
-     */
-    private function runPythonAudioAnalysis($fullPath, $expectedText = '', $referenceAudioUrl = null)
-    {
-        $pythonScript = base_path('python/tajweed_analyzer.py');
-        
-        if (!file_exists($pythonScript)) {
-            \Log::error('Python script not found: ' . $pythonScript);
-            return $this->getDefaultAnalysisResult('Python analyzer not found at: ' . $pythonScript);
-        }
-
-        if (!file_exists($fullPath)) {
-            \Log::error('Audio file not found: ' . $fullPath);
-            return $this->getDefaultAnalysisResult('Audio file not found at: ' . $fullPath);
-        }
-
-        \Log::info('=== Python Tajweed Analysis Started ===');
-        \Log::info('Audio file: ' . $fullPath);
-        \Log::info('File size: ' . filesize($fullPath) . ' bytes');
-        \Log::info('Expected text: ' . substr($expectedText, 0, 100) . '...');
-
-        // Download reference audio if URL provided
-        $referenceAudioPath = null;
-        if ($referenceAudioUrl) {
-            try {
-                $referenceAudioPath = $this->downloadReferenceAudio($referenceAudioUrl);
-                \Log::info('Reference audio downloaded: ' . $referenceAudioPath);
-                \Log::info('Reference file size: ' . filesize($referenceAudioPath) . ' bytes');
-            } catch (\Exception $e) {
-                \Log::warning('Could not download reference audio: ' . $e->getMessage());
-            }
-        }
-
-        // Pass OpenAI API key via environment variable
-        $openaiKey = config('services.openai.api_key', '');
-        if (!empty($openaiKey)) {
-            putenv("OPENAI_API_KEY=$openaiKey");
-            \Log::info('OpenAI API key configured');
-        } else {
-            \Log::warning('No OpenAI API key found - AI feedback will not be generated');
-        }
-
-        $pythonCommand = $this->getPythonCommand();
-        \Log::info('Python command: ' . $pythonCommand);
-        
-        // Test Python availability
-        exec($pythonCommand . ' --version 2>&1', $versionOutput, $versionCode);
-        \Log::info('Python version check: ' . implode(' ', $versionOutput) . ' (exit code: ' . $versionCode . ')');
-        
-        // Build command with reference audio if available
-        $command = "$pythonCommand \"$pythonScript\" \"$fullPath\" \"$expectedText\"";
-        if ($referenceAudioPath && file_exists($referenceAudioPath)) {
-            $command .= " --reference=\"$referenceAudioPath\"";
-        }
-        
-        \Log::info('Full command: ' . $command);
-        
-        try {
-            // Use proc_open for better control and timeout handling
-            $descriptorspec = [
-                0 => ['pipe', 'r'],  // stdin
-                1 => ['pipe', 'w'],  // stdout
-                2 => ['pipe', 'w']   // stderr
-            ];
-            
-            $process = proc_open($command, $descriptorspec, $pipes);
-            
-            if (!is_resource($process)) {
-                throw new \Exception('Failed to start Python process');
-            }
-            
-            // Close stdin
-            fclose($pipes[0]);
-            
-            // Set non-blocking mode for output streams
-            stream_set_blocking($pipes[1], false);
-            stream_set_blocking($pipes[2], false);
-            
-            // Wait for process with timeout (5 minutes for large audio files)
-            $timeout = 300;
-            $start = time();
-            $output = '';
-            $error = '';
-            
-            while (true) {
-                $status = proc_get_status($process);
-                
-                if (!$status['running']) {
-                    // Process finished, get remaining output
-                    $output .= stream_get_contents($pipes[1]);
-                    $error .= stream_get_contents($pipes[2]);
-                    break;
-                }
-                
-                // Check timeout
-                if (time() - $start > $timeout) {
-                    proc_terminate($process);
-                    fclose($pipes[1]);
-                    fclose($pipes[2]);
-                    proc_close($process);
-                    throw new \Exception('Python analysis timed out after ' . $timeout . ' seconds');
-                }
-                
-                // Read available output
-                $output .= stream_get_contents($pipes[1]);
-                $error .= stream_get_contents($pipes[2]);
-                
-                usleep(100000); // Sleep 0.1 second
-            }
-            
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $exitCode = proc_close($process);
-            
-            \Log::info('Python exit code: ' . $exitCode);
-            \Log::info('Python stdout length: ' . strlen($output));
-            \Log::info('Python stderr length: ' . strlen($error));
-            
-            if (!empty($error)) {
-                \Log::error('=== Python STDERR Output ===');
-                \Log::error($error);
-                
-                // Check for common errors
-                if (stripos($error, 'ModuleNotFoundError') !== false || stripos($error, 'No module named') !== false) {
-                    \Log::error('Missing Python dependencies detected!');
-                    return $this->getDefaultAnalysisResult('Missing Python dependencies. Please install requirements.txt. Error: ' . substr($error, 0, 200));
-                }
-                
-                if (stripos($error, 'ImportError') !== false) {
-                    \Log::error('Python import error detected!');
-                    return $this->getDefaultAnalysisResult('Python import error. Check dependencies. Error: ' . substr($error, 0, 200));
-                }
-                
-                if (stripos($error, 'FileNotFoundError') !== false) {
-                    \Log::error('File not found in Python script!');
-                    return $this->getDefaultAnalysisResult('File error in analyzer. Error: ' . substr($error, 0, 200));
-                }
-            }
-            
-            if (!empty($output)) {
-                \Log::info('=== Python STDOUT Output (first 500 chars) ===');
-                \Log::info(substr($output, 0, 500));
-                
-                $result = json_decode($output, true);
-                
-                if (json_last_error() === JSON_ERROR_NONE) {
-                    if (isset($result['error'])) {
-                        \Log::error('Python analysis reported error: ' . $result['error']);
-                        return $this->getDefaultAnalysisResult('Analysis error: ' . $result['error']);
-                    }
-                    
-                    \Log::info('=== Python Analysis Successful ===');
-                    \Log::info('Score: ' . ($result['overall_score']['score'] ?? 'N/A'));
-                    \Log::info('Has AI feedback: ' . (isset($result['ai_feedback']) ? 'Yes' : 'No'));
-                    
-                    // Successful analysis
-                    return $result;
-                } else {
-                    \Log::error('Failed to parse JSON from Python: ' . json_last_error_msg());
-                    \Log::error('Output (first 1000 chars): ' . substr($output, 0, 1000));
-                    \Log::error('Output (last 500 chars): ' . substr($output, -500));
-                    return $this->getDefaultAnalysisResult('Failed to parse analysis results. JSON error: ' . json_last_error_msg());
-                }
-            } else {
-                \Log::error('=== No Output from Python Script ===');
-                \Log::error('Exit code: ' . $exitCode);
-                \Log::error('Stderr: ' . substr($error, 0, 500));
-                
-                // Provide more specific error message
-                $errorMsg = 'No output from analysis script.';
-                if ($exitCode !== 0) {
-                    $errorMsg .= ' Exit code: ' . $exitCode;
-                }
-                if (!empty($error)) {
-                    $errorMsg .= ' Error: ' . substr($error, 0, 100);
-                }
-                
-                return $this->getDefaultAnalysisResult($errorMsg);
-            }
-            
-        } catch (\Exception $e) {
-            \Log::error('=== Python Analysis Exception ===');
-            \Log::error('Message: ' . $e->getMessage());
-            \Log::error('File: ' . $e->getFile() . ':' . $e->getLine());
-            \Log::error('Stack trace: ' . $e->getTraceAsString());
-            return $this->getDefaultAnalysisResult('Analysis failed: ' . $e->getMessage());
-        } finally {
-            \Log::info('=== Python Tajweed Analysis Completed ===');
-        }
-    }
-    
-    /**
-     * Get default analysis result structure for error cases
-     */
-    private function getDefaultAnalysisResult($message = 'Audio analysis completed. Please ensure proper Tajweed rules are applied.')
-    {
-        return [
-            'duration' => 0,
-            'madd_analysis' => [
-                'total_elongations' => 0,
-                'correct_elongations' => 0,
-                'percentage' => 100,
-                'issues' => [],
-                'details' => [['note' => 'No clear Madd elongations detected in this recitation']]
-            ],
-            'idgham_bila_ghunnah_analysis' => [
-                'total_occurrences' => 0,
-                'correct_pronunciation' => 0,
-                'percentage' => 100,
-                'issues' => [],
-                'details' => [['note' => 'No clear Idgham Bila Ghunnah occurrences detected']]
-            ],
-            'idgham_bi_ghunnah_analysis' => [
-                'total_occurrences' => 0,
-                'correct_pronunciation' => 0,
-                'percentage' => 100,
-                'issues' => [],
-                'details' => [['note' => 'No clear Idgham Bi Ghunnah occurrences detected']]
-            ],
-            'overall_score' => [
-                'score' => 75.0,
-                'grade' => 'Good',
-                'feedback' => $message
-            ]
-        ];
-    }
-    
-    /**
-     * Compare transcribed text with correct Quranic text
-     */
-    private function compareQuranText($transcribed, $correct)
-    {
-        // Remove diacritics and normalize
-        $transcribedClean = $this->normalizeArabicText($transcribed);
-        $correctClean = $this->normalizeArabicText($correct);
-        
-        // Calculate text accuracy using similar_text
-        $similarity = 0;
-        similar_text($correctClean, $transcribedClean, $similarity);
-        
-        // Split into words
-        $transcribedWords = preg_split('/\s+/u', trim($transcribedClean));
-        $correctWords = preg_split('/\s+/u', trim($correctClean));
-        
-        // Find word-level errors
-        $errors = [];
-        $maxWords = max(count($transcribedWords), count($correctWords));
-        
-        for ($i = 0; $i < $maxWords; $i++) {
-            $expectedWord = $correctWords[$i] ?? '';
-            $actualWord = $transcribedWords[$i] ?? '';
-            
-            if ($expectedWord !== $actualWord) {
-                $errors[] = [
-                    'position' => $i + 1,
-                    'expected' => $expectedWord,
-                    'actual' => $actualWord,
-                    'type' => empty($actualWord) ? 'missing' : (empty($expectedWord) ? 'extra' : 'incorrect'),
-                ];
-            }
-        }
-        
-        // Analyze Madd (elongation) - look for specific letters
-        $maddLetters = ['╪º', '┘ê', '┘è'];
-        $maddCount = 0;
-        $maddCorrect = 0;
-        $maddIssues = [];
-        
-        foreach ($correctWords as $index => $word) {
-            foreach ($maddLetters as $letter) {
-                if (mb_strpos($word, $letter) !== false) {
-                    $maddCount++;
-                    if (isset($transcribedWords[$index]) && 
-                        mb_strpos($transcribedWords[$index], $letter) !== false) {
-                        $maddCorrect++;
-                    } else {
-                        $maddIssues[] = [
-                            'word' => $word,
-                            'position' => $index + 1,
-                            'issue' => 'Madd letter not properly pronounced',
-                            'recommendation' => 'Elongate the vowel properly',
-                        ];
-                    }
-                }
-            }
-        }
-        
-        // Analyze Noon Sakin (┘å with sukun) and Tanween
-        $noonSakinPositions = [];
-        $noonSakinCorrect = 0;
-        $noonSakinIssues = [];
-        
-        foreach ($correctWords as $index => $word) {
-            // Look for noon with sukun or tanween markers
-            if (mb_strpos($word, '┘å') !== false || 
-                mb_strpos($word, '┘ï') !== false || 
-                mb_strpos($word, '┘î') !== false || 
-                mb_strpos($word, '┘ì') !== false) {
-                $noonSakinPositions[] = $index;
-                
-                if (isset($transcribedWords[$index]) && 
-                    $transcribedWords[$index] === $correctWords[$index]) {
-                    $noonSakinCorrect++;
-                } else {
-                    $noonSakinIssues[] = [
-                        'word' => $word,
-                        'position' => $index + 1,
-                        'issue' => 'Noon Sakin/Tanween not properly pronounced',
-                        'recommendation' => 'Apply correct Noon Sakin rule (Ikhfa, Idgham, Iqlab, or Izhar)',
-                    ];
-                }
-            }
-        }
-        
-        return [
-            'accuracy' => round($similarity, 2),
-            'errors' => $errors,
-            'madd_correct' => $maddCorrect,
-            'madd_percentage' => $maddCount > 0 ? round(($maddCorrect / $maddCount) * 100, 2) : 100,
-            'madd_issues' => $maddIssues,
-            'noon_sakin_positions' => $noonSakinPositions,
-            'noon_sakin_correct' => $noonSakinCorrect,
-            'noon_sakin_percentage' => count($noonSakinPositions) > 0 ? 
-                round(($noonSakinCorrect / count($noonSakinPositions)) * 100, 2) : 100,
-            'noon_sakin_issues' => $noonSakinIssues,
-        ];
-    }
-    
-    /**
-     * Normalize Arabic text for comparison
-     */
-    private function normalizeArabicText($text)
-    {
-        $text = html_entity_decode((string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-        // Remove tajweed markup and HTML wrappers used by verse APIs.
-        $text = preg_replace('/<\|[^|]+\|>/u', ' ', $text);
-        $text = preg_replace('/<[^>]+>/u', ' ', $text);
-
-        // Keep pause marker for display only, not for scoring.
-        $text = str_replace('۝', ' ', $text);
-
-        // Remove diacritics (Harakat)
-        $text = preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}]/u', '', $text);
-        // Remove tatweel
-        $text = preg_replace('/\x{0640}/u', '', $text);
-        // Normalize alif variants
-        $text = str_replace(['أ', 'إ', 'آ', 'ٱ'], 'ا', $text);
-        // Normalize yaa variants
-        $text = str_replace(['ى'], 'ي', $text);
-        // Remove punctuation and non-Arabic symbols
-        $text = preg_replace('/[^\p{Arabic}0-9\s]/u', ' ', $text);
-        // Normalize spaces
-        $text = preg_replace('/\s+/u', ' ', $text);
-        return trim($text);
-    }
-    
-    /**
-     * Generate feedback based on analysis
-     */
-    private function generateFeedback($comparison)
-    {
-        $feedback = [];
-        
-        if ($comparison['accuracy'] >= 90) {
-            $feedback[] = 'Excellent recitation! Your pronunciation is very accurate.';
-        } elseif ($comparison['accuracy'] >= 70) {
-            $feedback[] = 'Good recitation with room for improvement.';
-        } else {
-            $feedback[] = 'Needs more practice. Focus on accurate pronunciation.';
-        }
-        
-        if (!empty($comparison['madd_issues'])) {
-            $feedback[] = 'Pay attention to Madd (elongation) rules.';
-        }
-        
-        if (!empty($comparison['noon_sakin_issues'])) {
-            $feedback[] = 'Review Noon Sakin and Tanween rules.';
-        }
-        
-        if (!empty($comparison['errors'])) {
-            $errorCount = count($comparison['errors']);
-            $feedback[] = "Found {$errorCount} word-level " . ($errorCount == 1 ? 'error' : 'errors') . '.';
-        }
-        
-        return implode(' ', $feedback);
-    }
-
-    /**
-     * Show progress dashboard
-     */
     public function progress()
     {
-        $progressTracker = new \App\Services\ProgressTracker();
         $userId = Auth::id();
-        
-        // Get overall progress (last 30 days)
-        $overallProgress = $progressTracker->getUserProgress($userId, 30);
-        
-        // Get daily progress for chart (last 14 days)
-        $dailyProgress = $progressTracker->getDailyProgress($userId, 14);
-        
-        // Get top weaknesses
-        $topWeaknesses = $progressTracker->getTopWeaknesses($userId, 5);
-        
-        // Get improvement trends
-        $improvementTrends = $progressTracker->getImprovementTrends($userId);
-        
-        // Get most improved rules
-        $mostImproved = $progressTracker->getMostImproved($userId, 3);
-        
-        // Get recurring errors
-        $recurringErrors = $progressTracker->getRecurringErrors($userId, 3);
-        
-        return view('students.progress', compact(
-            'overallProgress',
-            'dailyProgress',
-            'topWeaknesses',
-            'improvementTrends',
-            'mostImproved',
-            'recurringErrors'
-        ));
+        $practiceAttempts = \App\Models\PracticeSession::where('student_id', $userId)->count();
+        $submissions = \App\Models\AssignmentSubmission::where('student_id', $userId)
+            ->with('assignment')
+            ->get();
+
+        $teacherGrades = $submissions->map(function ($submission) {
+            $score = $submission->score;
+            $totalMarks = $submission->assignment->total_marks ?? 0;
+
+            return $score && $totalMarks > 0
+                ? ($score->score / $totalMarks) * 100
+                : null;
+        })->filter(fn ($score) => $score !== null);
+
+        return view('students.progress', [
+            'practiceAttempts' => $practiceAttempts,
+            'assignmentSubmissions' => $submissions->count(),
+            'gradedAssignments' => $teacherGrades->count(),
+            'averageTeacherGrade' => $teacherGrades->isNotEmpty()
+                ? round($teacherGrades->avg(), 1)
+                : null,
+        ]);
     }
 
     /**
      * Get the appropriate Python command for the system
-     */
-    private function getPythonCommand()
-    {
-        // Check for Python path from environment variable (hosting)
-        $pythonPath = env('PYTHON_PATH', '');
-        
-        if ($pythonPath && file_exists($pythonPath)) {
-            return $pythonPath;
-        }
-        
-        // Try common Python paths for different environments
-        $possiblePaths = [
-            'C:\\Users\\moham\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe', // Windows local
-            '/usr/bin/python3',  // Linux
-            '/usr/local/bin/python3',  // Linux/Mac
-            'python3',  // System PATH
-            'python',  // Fallback
-        ];
-        
-        foreach ($possiblePaths as $path) {
-            // For system commands (no path separator), just return them
-            if (strpos($path, '/') === false && strpos($path, '\\') === false) {
-                return $path;
-            }
-            
-            if (file_exists($path)) {
-                return $path;
-            }
-        }
-        
-        // Ultimate fallback
-        return 'python3';
-    }
-
-    /**
-     * Log Tajweed errors to database for progress tracking
-     */
-    private function logTajweedErrors($sessionId, $tajweedAnalysis, $sessionType = 'assignment')
-    {
-        // Determine which FK column to use
-        $fkColumn = $sessionType === 'practice' ? 'practice_session_id' : 'assignment_submission_id';
-        
-        // Log Madd errors
-        if (isset($tajweedAnalysis['madd_analysis'])) {
-            $maddAnalysis = $tajweedAnalysis['madd_analysis'];
-            
-            // Log each issue as an error
-            foreach ($maddAnalysis['issues'] ?? [] as $issue) {
-                \App\Models\TajweedErrorLog::create([
-                    $fkColumn => $sessionId,
-                    'error_type' => 'madd',
-                    'rule_name' => 'Madd Elongation',
-                    'timestamp_in_audio' => $issue['time'] ?? null,
-                    'severity' => 'moderate',
-                    'was_correct' => false,
-                    'issue_description' => $issue['issue'] ?? 'Elongation error',
-                    'recommendation' => $issue['recommendation'] ?? 'Review Madd rules',
-                ]);
-            }
-            
-            // Log correct elongations
-            foreach ($maddAnalysis['details'] ?? [] as $detail) {
-                if (isset($detail['status']) && $detail['status'] === 'correct') {
-                    \App\Models\TajweedErrorLog::create([
-                        $fkColumn => $sessionId,
-                        'error_type' => 'madd',
-                        'rule_name' => 'Madd Elongation',
-                        'timestamp_in_audio' => $detail['time'] ?? null,
-                        'severity' => 'minor',
-                        'was_correct' => true,
-                        'issue_description' => $detail['note'] ?? 'Correct elongation',
-                        'recommendation' => null,
-                    ]);
-                }
-            }
-        }
-        
-        // Log Noon Sakin errors
-        if (isset($tajweedAnalysis['noon_sakin_analysis'])) {
-            $noonAnalysis = $tajweedAnalysis['noon_sakin_analysis'];
-            
-            // Log each issue as an error
-            foreach ($noonAnalysis['issues'] ?? [] as $issue) {
-                $ruleName = $issue['rule_type'] ?? 'Noon Sakin';
-                
-                \App\Models\TajweedErrorLog::create([
-                    $fkColumn => $sessionId,
-                    'error_type' => 'noon_sakin',
-                    'rule_name' => $ruleName,
-                    'timestamp_in_audio' => $issue['time'] ?? null,
-                    'severity' => 'moderate',
-                    'was_correct' => false,
-                    'issue_description' => $issue['issue'] ?? 'Noon Sakin pronunciation error',
-                    'recommendation' => $issue['recommendation'] ?? 'Review Noon Sakin rules',
-                ]);
-            }
-            
-            // Log correct pronunciations
-            foreach ($noonAnalysis['details'] ?? [] as $detail) {
-                if (isset($detail['status']) && $detail['status'] === 'correct') {
-                    $ruleName = $detail['rule_type'] ?? 'Noon Sakin';
-                    
-                    \App\Models\TajweedErrorLog::create([
-                        $fkColumn => $sessionId,
-                        'error_type' => 'noon_sakin',
-                        'rule_name' => $ruleName,
-                        'timestamp_in_audio' => $detail['time'] ?? null,
-                        'severity' => 'minor',
-                        'was_correct' => true,
-                        'issue_description' => $detail['note'] ?? 'Correct pronunciation',
-                        'recommendation' => null,
-                    ]);
-                }
-            }
-        }
-        
-        \Log::info('Logged ' . count($tajweedAnalysis['madd_analysis']['issues'] ?? []) . 
-                   ' Madd errors and ' . count($tajweedAnalysis['noon_sakin_analysis']['issues'] ?? []) . 
-                   ' Noon Sakin errors to database');
-    }
-
-    /**
-     * Log practice errors for progress tracking (simplified version for practice sessions)
-     */
-    private function logPracticeErrors($sessionId, $practiceAnalysis)
-    {
-        $details = $practiceAnalysis['details'] ?? [];
-        $rulePassThreshold = 80;
-        
-        // Log Madd errors based on tajweed_rules score
-        $maddScore = $details['tajweed_rules'] ?? null;
-        if (is_numeric($maddScore) && (float) $maddScore < $rulePassThreshold) {
-            \App\Models\TajweedErrorLog::create([
-                'practice_session_id' => $sessionId,
-                'error_type' => 'madd',
-                'rule_name' => 'Madd Elongation',
-                'timestamp_in_audio' => null,
-                'severity' => (float) $maddScore < 70 ? 'major' : 'moderate',
-                'was_correct' => false,
-                'issue_description' => 'Elongation accuracy: ' . $maddScore . '%',
-                'recommendation' => 'Practice Madd elongation rules',
-            ]);
-        } elseif (is_numeric($maddScore)) {
-            \App\Models\TajweedErrorLog::create([
-                'practice_session_id' => $sessionId,
-                'error_type' => 'madd',
-                'rule_name' => 'Madd Elongation',
-                'timestamp_in_audio' => null,
-                'severity' => 'minor',
-                'was_correct' => true,
-                'issue_description' => 'Good elongation accuracy',
-                'recommendation' => null,
-            ]);
-        }
-        
-        // Log Makharij (Noon Sakin) errors
-        $makharijScore = $details['makharij'] ?? null;
-        if (is_numeric($makharijScore) && (float) $makharijScore < $rulePassThreshold) {
-            \App\Models\TajweedErrorLog::create([
-                'practice_session_id' => $sessionId,
-                'error_type' => 'noon_sakin',
-                'rule_name' => 'Makharij',
-                'timestamp_in_audio' => null,
-                'severity' => (float) $makharijScore < 70 ? 'major' : 'moderate',
-                'was_correct' => false,
-                'issue_description' => 'Makharij accuracy: ' . $makharijScore . '%',
-                'recommendation' => 'Practice proper articulation points',
-            ]);
-        } elseif (is_numeric($makharijScore)) {
-            \App\Models\TajweedErrorLog::create([
-                'practice_session_id' => $sessionId,
-                'error_type' => 'noon_sakin',
-                'rule_name' => 'Makharij',
-                'timestamp_in_audio' => null,
-                'severity' => 'minor',
-                'was_correct' => true,
-                'issue_description' => 'Good makharij accuracy',
-                'recommendation' => null,
-            ]);
-        }
-    }
-
-    /**
-     * Remove the specified resource from storage.
      */
     public function updateMemorizationStatus(Request $request)
     {

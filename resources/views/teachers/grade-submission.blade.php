@@ -9,133 +9,36 @@
 
 @section('content')
 @php
-    $analysisForDetails = is_array($submission->tajweed_analysis)
-        ? $submission->tajweed_analysis
-        : json_decode($submission->tajweed_analysis ?? '[]', true);
-
-    if (!is_array($analysisForDetails)) {
-        $analysisForDetails = [];
+    $storedAnalysis = $submission->tajweed_analysis;
+    if (is_string($storedAnalysis)) {
+        $storedAnalysis = json_decode($storedAnalysis, true) ?: [];
     }
-
-    $recitedText = trim((string) (
-        $submission->transcription
-        ?: ($analysisForDetails['whisper_transcription'] ?? '')
-        ?: ($analysisForDetails['transcribed_text'] ?? '')
-        ?: ($analysisForDetails['whisper_transcription_raw'] ?? '')
-    ));
-
-    // Restore diacritics for display only (does not affect scoring) by aligning
-    // the transcription words to the diacritized expected text.
-    $recitedTextDisplay = $recitedText;
-    $expectedForRestore = $analysisForDetails['expected_text'] ?? '';
-    if ($expectedForRestore === '') {
-        $expectedForRestore = preg_replace('/<[^>]+>/u', ' ', (string) ($submission->assignment->expected_recitation ?? ''));
-    }
-    $expectedForRestore = html_entity_decode($expectedForRestore, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-    $expectedForRestore = preg_replace('/[\x{0660}-\x{0669}0-9]/u', '', $expectedForRestore);
-    $expectedForRestore = preg_replace('/\s+/u', ' ', trim($expectedForRestore));
-
-    if ($recitedText !== '' && $expectedForRestore !== '') {
-        $normForMatch = static function ($s) {
-            $s = html_entity_decode((string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $s = preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}]/u', '', $s);
-            $s = str_replace('ـ', '', $s);
-            $s = str_replace(['أ', 'إ', 'آ', 'ٱ'], 'ا', $s);
-            $s = str_replace(['ى'], 'ي', $s);
-            $s = str_replace('ة', 'ه', $s);
-            return preg_replace('/[^\p{Arabic}]/u', '', $s);
-        };
-
-        $diacritizedByNorm = [];
-        foreach (preg_split('/\s+/u', trim($expectedForRestore)) as $ew) {
-            if ($ew === '') {
-                continue;
-            }
-            $n = $normForMatch($ew);
-            if ($n !== '' && !isset($diacritizedByNorm[$n])) {
-                $diacritizedByNorm[$n] = $ew;
-            }
+    $quranLabReport = is_array($storedAnalysis) && ($storedAnalysis['source'] ?? null) === 'quranlab-web-sdk'
+        ? ($storedAnalysis['report'] ?? [])
+        : [];
+    $quranLabEngine = $quranLabReport['result'] ?? [];
+    $quranLabFindings = [];
+    foreach (($quranLabEngine['sites'] ?? []) as $site) {
+        foreach (($site['flagged']['strict']['classes'] ?? []) as $category) {
+            $quranLabFindings[] = 'Possible phonetic difference at unit ' . ((int) ($site['i'] ?? -1) + 1) . ': ' . str_replace('_', ' ', (string) $category) . '.';
         }
-
-        $restored = [];
-        foreach (preg_split('/\s+/u', trim($recitedText)) as $tok) {
-            if ($tok === '') {
-                continue;
-            }
-            if ($tok === '۝' || str_contains($tok, '۝')) {
-                $restored[] = $tok;
-                continue;
-            }
-            $n = $normForMatch($tok);
-            if (isset($diacritizedByNorm[$n])) {
-                $restored[] = $diacritizedByNorm[$n];
-                continue;
-            }
-            $best = '';
-            $bestScore = 0;
-            foreach ($diacritizedByNorm as $en => $ew) {
-                similar_text($n, $en, $p);
-                if ($p > $bestScore && $p >= 60) {
-                    $bestScore = $p;
-                    $best = $ew;
-                }
-            }
-            $restored[] = $best !== '' ? $best : $tok;
-        }
-        $recitedTextDisplay = implode(' ', $restored);
     }
-
-    $pauseMarkerCount = $analysisForDetails['pause_markers']['count'] ?? 0;
-    $overall = $analysisForDetails['overall_score'] ?? [];
-
-    $suggestedScore = null;
-    if ($submission->tajweed_score) {
-        $suggestedScore = round(($submission->tajweed_score / 100) * $submission->assignment->total_marks, 1);
+    foreach (($quranLabEngine['madd']['items'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
     }
-
-    $defaultScore = old('score', $submission->score->score ?? $suggestedScore ?? '');
+    foreach (($quranLabEngine['qalqalah'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible qalqalah signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    foreach (($quranLabEngine['gemination'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible gemination signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    foreach (($quranLabEngine['words'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible broader pronunciation difference in word ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+    }
+    $recitedTextDisplay = $quranLabReport['heard_text'] ?? '';
+    $pauseMarkerCount = 0;
+    $defaultScore = old('score', $submission->score->score ?? '');
     $defaultFeedback = old('feedback', $submission->score->feedback ?? '');
-    if (!$defaultFeedback && isset($overall['feedback'])) {
-        $defaultFeedback = $overall['feedback'];
-    }
-
-    $tajweedComponent = $overall['tajweed_rules_score'] ?? null;
-    $wordComponent = $overall['word_accuracy'] ?? ($analysisForDetails['text_accuracy'] ?? null);
-    $referenceComponent = $overall['reference_similarity'] ?? null;
-    $pronunciationComponent = $overall['pronunciation_accuracy'] ?? null;
-
-    $ruleCards = [
-        [
-            'key' => 'madd_analysis',
-            'title' => 'مد (Madd - Elongation)',
-            'description' => 'Proper elongation of vowel sounds (2-6 counts)',
-            'total_key' => 'total_elongations',
-            'correct_key' => 'correct_elongations',
-            'success_message' => 'Excellent! No issues detected in Madd elongations.',
-        ],
-        [
-            'key' => 'idgham_bila_ghunnah_analysis',
-            'title' => 'ادغام بلا غنة (Idgham Bila Ghunnah)',
-            'description' => 'Merging without nasalization (letters ر and ل)',
-            'total_key' => 'total_occurrences',
-            'correct_key' => 'correct_pronunciation',
-            'success_message' => 'Excellent! No issues detected in Idgham Bila Ghunnah.',
-        ],
-        [
-            'key' => 'idgham_bi_ghunnah_analysis',
-            'title' => 'ادغام بغنة (Idgham Bi Ghunnah)',
-            'description' => 'Merging with nasalization (letters و م ن ي)',
-            'total_key' => 'total_occurrences',
-            'correct_key' => 'correct_pronunciation',
-            'success_message' => 'Excellent! No issues detected in Idgham Bi Ghunnah.',
-        ],
-    ];
-
-    $scoreColor = $submission->tajweed_score >= 90
-        ? '#2e7d32'
-        : ($submission->tajweed_score >= 70 ? '#558b2f' : ($submission->tajweed_score >= 60 ? '#ef6c00' : '#c62828'));
-
-    $aiFeedback = $analysisForDetails['ai_feedback'] ?? null;
 @endphp
 
 <style>
@@ -893,7 +796,7 @@
 </style>
 
 <!-- ============ HERO ============ -->
-<section class="grade-hero welcome-banner">
+<section class="grade-hero">
     <div>
         <h1>Grading Submission by <span class="hero-highlight">{{ $submission->student->name }}</span></h1>
         <p>Evaluate tajweed performance with clear evidence, structure, and feedback.</p>
@@ -971,7 +874,7 @@
             <section class="grade-card">
                 <div class="card-header">
                     <h3><i class="fas fa-microphone-alt"></i> Student Recitation</h3>
-                    <span class="status-chip chip-green">Whisper (Tarteel model)</span>
+                    <span class="status-chip chip-green">Quran Lab heard text</span>
                 </div>
 
                 <div class="recited-text">
@@ -1046,137 +949,30 @@
                 @endif
             </section>
 
-            <!-- Tajweed Analysis -->
-            @if($submission->tajweed_analysis)
+            @if($quranLabReport)
                 <section class="grade-card">
                     <div class="card-header">
-                        <h3><i class="fas fa-chart-line"></i> Tajweed Analysis</h3>
-                        <div style="text-align: right;">
-                            <div style="font-size: 1.6rem; font-weight: 900; color: {{ $scoreColor }}; line-height: 1;">
-                                {{ $submission->tajweed_score }}%
-                            </div>
-                            <p class="muted" style="margin: 3px 0 0;">{{ $submission->tajweed_grade }}</p>
-                        </div>
+                        <h3><i class="fas fa-wave-square"></i> Quran Lab TajweedFormer V4 practice check</h3>
                     </div>
-
-                    <!-- Analysis summary -->
-                    <div class="analysis-summary">
-                        <div class="big-score">
-                            {{ $submission->tajweed_score }}%
-                            <span class="score-label">Overall</span>
-                        </div>
-                        <div class="analysis-legend">
-                            <div class="legend-row">
-                                <span class="legend-label">Tajweed Rules (75%)</span>
-                                <span class="legend-value">{{ $tajweedComponent !== null ? number_format($tajweedComponent, 2) . '%' : 'N/A' }}</span>
-                            </div>
-                            <div class="legend-row">
-                                <span class="legend-label">Word Accuracy (20%)</span>
-                                <span class="legend-value">{{ $wordComponent !== null ? number_format($wordComponent, 2) . '%' : 'N/A' }}</span>
-                            </div>
-                            <div class="legend-row">
-                                <span class="legend-label">Reference Similarity (5%)</span>
-                                <span class="legend-value">{{ $referenceComponent !== null ? number_format($referenceComponent, 2) . '%' : 'N/A' }}</span>
-                            </div>
-                            <div class="legend-row">
-                                <span class="legend-label">Pronunciation</span>
-                                <span class="legend-value">{{ $pronunciationComponent !== null ? number_format($pronunciationComponent, 2) . '%' : 'N/A' }}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Rule breakdowns -->
-                    @foreach($ruleCards as $ruleCard)
-                        @if(isset($analysisForDetails[$ruleCard['key']]))
-                            @php
-                                $ruleData = $analysisForDetails[$ruleCard['key']];
-                                $isApplicable = $ruleData['rule_applicable'] ?? true;
-                                $rulePercentage = $ruleData['percentage'] ?? 0;
-                                $ruleIssues = $ruleData['issues'] ?? [];
-                                $ruleFeedback = $ruleData['rule_feedback'] ?? '';
-                                $ruleColor = !$isApplicable ? '#6b7280' : ($rulePercentage >= 90 ? '#2e7d32' : ($rulePercentage >= 70 ? '#558b2f' : '#ef6c00'));
-                            @endphp
-
-                            <article class="rule-card">
-                                <div class="rule-head">
-                                    <div>
-                                        <h4>{{ $ruleCard['title'] }}</h4>
-                                        <p>{{ $ruleCard['description'] }}</p>
-                                    </div>
-                                    <div class="rule-percent" style="color: {{ $ruleColor }};">{{ $rulePercentage }}%</div>
-                                </div>
-
-                                @if($isApplicable)
-                                    <div class="rule-bar">
-                                        <span style="width: {{ $rulePercentage }}%; background: linear-gradient(90deg, {{ $ruleColor }}, {{ $ruleColor }}bb);"></span>
-                                    </div>
-
-                                    <div class="rule-stats">
-                                        <div class="rule-stat">
-                                            <p class="k">Total</p>
-                                            <p class="v">{{ $ruleData[$ruleCard['total_key']] ?? 0 }}</p>
-                                        </div>
-                                        <div class="rule-stat">
-                                            <p class="k">Correct</p>
-                                            <p class="v">{{ $ruleData[$ruleCard['correct_key']] ?? 0 }}</p>
-                                        </div>
-                                        <div class="rule-stat">
-                                            <p class="k">Issues</p>
-                                            <p class="v">{{ count($ruleIssues) }}</p>
-                                        </div>
-                                    </div>
-
-                                    @if(!empty($ruleFeedback))
-                                        <div class="rule-feedback">
-                                            <i class="fas fa-star"></i> {{ $ruleFeedback }}
-                                        </div>
-                                    @endif
-
-                                    @if(count($ruleIssues) > 0)
-                                        <div class="rule-alert">
-                                            @foreach($ruleIssues as $index => $issue)
-                                                <div class="issue-item">
-                                                    <strong>Occurrence {{ $index + 1 }}:</strong>
-                                                    @if(!empty($issue['word']))
-                                                        <span class="arabic-word">{{ $issue['word'] }}</span> —
-                                                    @endif
-                                                    {{ $issue['issue'] ?? 'Not clearly produced in the recitation' }}
-                                                    @if(!empty($issue['recommendation']))
-                                                        <br><em style="color:#8a5d11;">{{ $issue['recommendation'] }}</em>
-                                                    @endif
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                    @endif
-                                @else
-                                    <div class="rule-ok" style="background: #f4f5f7; border-color: #d1d5db; color: #4b5563;">
-                                        Not present in this verse. No rule-specific feedback is generated.
-                                    </div>
-                                @endif
-                            </article>
+                    @if(($quranLabReport['status'] ?? '') === 'judged')
+                        @if($quranLabFindings)
+                            <ul class="quranlab-findings">
+                                @foreach($quranLabFindings as $finding)
+                                    <li>{{ $finding }}</li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <p>No supported signal crossed the current thresholds. This does not prove the recitation is correct.</p>
                         @endif
-                    @endforeach
-
-                    @if(isset($overall['feedback']))
-                        <div class="ai-overall-feedback">
-                            <p class="note-title">AI-Generated Overall Feedback</p>
-                            <p>{{ $overall['feedback'] }}</p>
-                        </div>
+                        <p class="muted">Preliminary signals from unverified model calibration; not a score, suggested grade, or teacher assessment.</p>
+                    @else
+                        <p>{{ $quranLabReport['reason'] ?? 'No calibrated judgment was available for this recording.' }}</p>
                     @endif
-
-                    <p class="muted" style="margin: 16px 0 0;">
-                        Analyzed with audio processing pipeline • {{ $submission->created_at->diffForHumans() }}
-                    </p>
                 </section>
-            @else
+            @elseif($submission->tajweed_analysis)
                 <section class="grade-card">
-                    <div class="card-header">
-                        <h3><i class="fas fa-chart-line"></i> Tajweed Analysis</h3>
-                    </div>
-                    <div class="no-transcription">
-                        <i class="fas fa-info-circle" style="margin-right: 8px;"></i>
-                        Tajweed analysis is not available for this submission yet.
-                    </div>
+                    <h3>Automatic analysis unavailable</h3>
+                    <p class="muted">This submission contains a result from the retired analysis pipeline. Review the recording and grade it yourself.</p>
                 </section>
             @endif
         </div>
@@ -1200,17 +996,7 @@
                     </div>
                 @endif
 
-                @if($submission->tajweed_score)
-                    <div class="note-box">
-                        <p class="note-title">AI Suggested Score</p>
-                        <p class="note-value" style="color: #0a5c36;">
-                            {{ $submission->tajweed_score }}% ({{ $submission->tajweed_grade }})
-                        </p>
-                        <p class="muted" style="margin-top: 4px;">
-                            Suggested points: {{ $suggestedScore }}/{{ $submission->assignment->total_marks }}
-                        </p>
-                    </div>
-                @endif
+
 
                 <form method="POST" action="{{ route('teacher.submission.update.grade', $submission->id) }}" class="form-grid">
                     @csrf
@@ -1291,62 +1077,11 @@
                 </form>
             </div>
 
-            <!-- AI Assistant -->
             <div class="ai-card">
                 <div class="ai-card-header">
-                    <h3><i class="fas fa-robot"></i> AI Assistant</h3>
+                    <h3><i class="fas fa-wave-square"></i> Recitation feedback</h3>
                 </div>
-
-                @if(isset($aiFeedback['summary']) || isset($aiFeedback['strengths']) || isset($aiFeedback['improvements']) || isset($aiFeedback['next_steps']))
-                    @if(isset($aiFeedback['summary']))
-                        <div class="ai-block">
-                            <h4>Summary</h4>
-                            <p>{{ $aiFeedback['summary'] }}</p>
-                        </div>
-                    @endif
-
-                    @if(isset($aiFeedback['strengths']) && count($aiFeedback['strengths']) > 0)
-                        <div class="ai-block">
-                            <h4>Strengths</h4>
-                            <ul>
-                                @foreach($aiFeedback['strengths'] as $strength)
-                                    <li>{{ $strength }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-
-                    @if(isset($aiFeedback['improvements']) && count($aiFeedback['improvements']) > 0)
-                        <div class="ai-block">
-                            <h4>Improvements</h4>
-                            <ul>
-                                @foreach($aiFeedback['improvements'] as $improvement)
-                                    <li>
-                                        @if(is_array($improvement))
-                                            {{ $improvement['issue'] ?? '' }}
-                                        @else
-                                            {{ $improvement }}
-                                        @endif
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-
-                    @if(isset($aiFeedback['next_steps']))
-                        <div class="ai-block">
-                            <h4>Next Steps</h4>
-                            <p>{{ $aiFeedback['next_steps'] }}</p>
-                        </div>
-                    @endif
-                @else
-                    <div class="ai-empty">
-                        <p style="margin: 0 0 6px; font-weight: 700;">AI feedback not generated</p>
-                        <p style="margin: 0; font-size: 0.95rem;">
-                            {{ $overall['feedback'] ?? 'No AI feedback found for this submission.' }}
-                        </p>
-                    </div>
-                @endif
+                <p class="muted">Quran Lab practice signals, when available, are shown with the recording. They are unverified and are not used to assign a grade.</p>
             </div>
         </aside>
     </div>

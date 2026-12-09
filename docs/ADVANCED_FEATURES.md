@@ -1,5 +1,9 @@
 # Advanced Tajweed Analyzer Implementation
 
+> Historical document: the Python/Whisper Tajweed analyzer and OpenAI-generated
+> Tajweed feedback described below have been retired. Current practice signals
+> use Quran Lab TajweedFormer in the browser and are unverified, not grades.
+
 ## Overview
 SawtulTajweed now includes three advanced AI integrations for superior Tajweed analysis:
 

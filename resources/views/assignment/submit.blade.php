@@ -222,22 +222,6 @@
                         </button>
                     </div>
                     
-                    <div class="live-recitation" id="liveRecitation" hidden>
-                        <div class="live-head">
-                            <span class="live-state">
-                                <span class="live-dot" aria-hidden="true"></span>
-                                <span id="liveStatusText">Listening…</span>
-                            </span>
-                            <span class="live-progress" id="liveProgress">0 / 0 words</span>
-                        </div>
-                        <div class="live-interim" id="liveInterim" dir="rtl" lang="ar" hidden></div>
-                        <div class="live-words" id="liveWords" dir="rtl" lang="ar" aria-live="polite"></div>
-                        <p class="live-note">
-                            <i class="fas fa-circle-info" aria-hidden="true"></i>
-                            Live tracking shows what Quran Lab hears. Automated Madd and Idgham judgments remain not verified until the calibrated engine vectors pass.
-                        </p>
-                    </div>
-
                     <div id="audioPlayback" class="audio-playback" hidden>
                         <div class="playback-title">🎵 Preview Your Recording</div>
                         <audio id="audioPlayer" class="audio-player" controls></audio>
@@ -248,6 +232,7 @@
                     
                     <input type="hidden" name="recorded_audio" id="recordedAudio">
                     <input type="hidden" name="transcription" id="transcriptionInput">
+                    <input type="hidden" name="quranlab_analysis" id="quranlabAnalysis">
                 </div>
                 
                 <!-- Upload Interface -->
@@ -261,24 +246,28 @@
                     <div id="selectedFileName" class="selected-file"></div>
                 </div>
 
-                <div class="preview-shell" id="previewShell" hidden>
-                    <div class="preview-loading" id="previewLoading" hidden>
-                        <span class="preview-spinner" aria-hidden="true"></span>
+                <section class="quranlab-recitation" id="quranLabRecitation" aria-labelledby="quranLabHeading">
+                    <div class="quranlab-recitation__header">
                         <div>
-                            <strong>Checking your recitation…</strong>
-                            <p id="previewLoadingText">Listening for words, Madd and Idgham. This can take up to a minute on a slower computer.</p>
-                            <p class="preview-elapsed" id="previewElapsed" hidden></p>
+                            <h3 id="quranLabHeading">Quran Lab TajweedFormer V4</h3>
+                            <p id="quranLabStatus" role="status" aria-live="polite">Preparing on-device Tajweed feedback…</p>
+                        </div>
+                        <div class="quranlab-recitation__controls">
+                            <span class="quranlab-recitation__badge">Practice aid only</span>
                         </div>
                     </div>
-                    <div id="previewResult"></div>
-                </div>
+                    <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
+                    <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
+                    <p class="quranlab-recitation__note">
+                        Any detected signals are preliminary and unverified by the model calibration. They are not a score or teacher grade.
+                        Only an assignment covering one ayah can receive a calibrated judgment.
+                    </p>
+                    <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
+                        <button type="button" class="btn-record" id="quranLabSample" hidden>Play SDK sample clip</button>
+                        <pre id="quranLabDiagnosis" hidden></pre>
+                    </div>
+                </section>
 
-                <p class="preview-gate" id="previewGate" hidden>
-                    <i class="fas fa-circle-check" aria-hidden="true"></i>
-                    AI check ready. Review it above, then submit below.
-                </p>
-
-                <input type="hidden" name="preview_token" id="previewToken">
                 @else
                 <!-- Text Submission -->
                 <div class="text-submission-panel">
@@ -313,23 +302,20 @@
     <div class="submitting-content" role="status" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
         <h3>Processing Your Submission...</h3>
-        <p>Analyzing your recitation with AI<br>This may take up to a minute</p>
+        <p>Saving your submission…</p>
     </div>
 </div>
 
 <script>
     window.ASSIGNMENT_SUBMIT_CONFIG = {
-        previewUrl: @json(route('student.assignment.preview', $assignment->assignment_id)),
-        expectedText: @json($expectedPlain ?? ''),
         isVoice: @json((bool) $assignment->is_voice_submission),
         hasCurrentAudio: @json((bool) ($submission && $submission->audio_file_path)),
+        surahNumber: @json($surahNumber ?? null),
+        ayahFrom: @json((int) $assignment->start_verse),
+        ayahTo: @json((int) ($assignment->end_verse ?? $assignment->start_verse)),
         defaultSubmitLabel: @json($submission ? 'Save Changes' : 'Submit Assignment'),
-        quranLabKey: @json(env('VITE_QURANLAB_KEY')),
-        surah: @json((int) (preg_replace('/\D+/', '', (string) $assignment->surah) ?: 0)),
-        startVerse: @json((int) $assignment->start_verse),
-        endVerse: @json((int) ($assignment->end_verse ?? $assignment->start_verse)),
     };
 </script>
-@vite('resources/js/quranlab-recitation.js')
 <script src="{{ asset('js/assignment-submit.js') }}?v=2"></script>
+@vite('resources/js/quranlab-recitation.js')
 @endsection

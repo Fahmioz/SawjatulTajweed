@@ -1,5 +1,9 @@
 # SawtulTajweed — Technology Stack
 
+> Historical sections may describe the retired Python Tajweed analyzer.
+> Current recitation practice feedback uses Quran Lab TajweedFormer in the
+> learner's browser and is not a teacher grade.
+
 ## Project summary
 SawtulTajweed (original source name **TajTrainer**) is a **Laravel 11 + Python** Quranic Tajweed learning platform with recitation analysis, memorization, classrooms, assignments, teacher review, materials, progress tracking, and AI-generated feedback.
 

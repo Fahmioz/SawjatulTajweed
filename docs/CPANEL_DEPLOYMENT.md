@@ -1,5 +1,9 @@
 # cPanel Deployment Checklist for SawtulTajweed
 
+> Historical audio-analysis steps in this checklist refer to the retired
+> Python Tajweed pipeline. TajweedFormer feedback requires the configured
+> Quran Lab browser key and an approved site origin; it is not a grade.
+
 ## ✅ Pre-Deployment Verification
 
 All code has been tested locally:

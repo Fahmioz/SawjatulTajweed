@@ -297,50 +297,10 @@ try {
 }
 
 // ============================================================
-// 5. PYTHON INTEGRATION
 // ============================================================
-printHeader("5. Python Integration");
-
-// Check Python executable
-$totalTests++;
-$pythonPath = env('PYTHON_PATH', 'python');
-exec("$pythonPath --version 2>&1", $output, $returnCode);
-
-if ($returnCode === 0) {
-    $passedTests++;
-    printSuccess("Python executable found: " . implode(' ', $output));
-} else {
-    $failedTests++;
-    printError("Python executable not found. Check PYTHON_PATH in .env");
-}
-
-// Check tajweed_analyzer.py
-$totalTests++;
-$analyzerPath = base_path('python/tajweed_analyzer.py');
-if (file_exists($analyzerPath)) {
-    $passedTests++;
-    printSuccess("Tajweed analyzer script found");
-} else {
-    $failedTests++;
-    printError("Tajweed analyzer script missing: {$analyzerPath}");
-}
-
-// Check requirements.txt
-$totalTests++;
-$requirementsPath = base_path('python/requirements.txt');
-if (file_exists($requirementsPath)) {
-    $passedTests++;
-    printSuccess("Python requirements.txt found");
-    printInfo("Verify dependencies: pip install -r python/requirements.txt");
-} else {
-    $failedTests++;
-    printError("Python requirements.txt missing");
-}
-
+// 5. QUEUE SYSTEM
 // ============================================================
-// 6. QUEUE SYSTEM
-// ============================================================
-printHeader("6. Queue System");
+printHeader("5. Queue System");
 
 // Check queue configuration
 $totalTests++;

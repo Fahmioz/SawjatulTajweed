@@ -1,5 +1,9 @@
 # SawtulTajweed Deployment Guide
 
+> Historical Python Tajweed-analysis steps below are retired. Current
+> TajweedFormer feedback runs in the learner's browser and requires
+> `VITE_QURANLAB_KEY` to be configured for an approved site origin.
+
 ## Database Migrations
 
 All migrations have been cleaned and organized for production deployment. They will execute in the following order:

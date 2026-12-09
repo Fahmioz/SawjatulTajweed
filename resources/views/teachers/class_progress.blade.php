@@ -393,19 +393,8 @@
 </div>
 
 @php
-    $totalStudents = $classStats['total_students'];
+    $totalStudents = $classroom->students->count();
     $totalAssignments = $classroom->assignments()->count();
-    $totalSubmissions = $classStats['total_practice_sessions'];
-    $avgClassScore = $classStats['class_average_accuracy'];
-    $tajweedRules = collect($classStats['common_errors'])->map(function ($rule) {
-        return [
-            'name' => $rule->rule_name,
-            'icon' => 'fa-exclamation-triangle',
-            'accuracy' => max(0, 100 - min(100, (int) $rule->total_errors)),
-            'errors' => $rule->total_errors,
-            'students' => $rule->student_count,
-        ];
-    });
 @endphp
 
 <!-- Stats Overview -->
@@ -430,38 +419,26 @@
         <div class="stat-icon orange">
             <i class="fas fa-clipboard-check"></i>
         </div>
-        <div class="stat-value">{{ $totalSubmissions }}</div>
+        <div class="stat-value">{{ $totalPracticeSessions }}</div>
         <div class="stat-label">Practice Sessions</div>
     </div>
     
     <div class="stat-card">
         <div class="stat-icon gold">
-            <i class="fas fa-chart-line"></i>
+            <i class="fas fa-wave-square"></i>
         </div>
-        <div class="stat-value">{{ number_format($avgClassScore, 1) }}%</div>
-        <div class="stat-label">Class Average</div>
+        <div class="stat-value">Unverified</div>
+        <div class="stat-label">Tajweed practice signals</div>
     </div>
 </div>
 
-<!-- Tajweed Analysis -->
 <div class="tajweed-analysis">
-    <h3><i class="fas fa-brain"></i> Tajweed Rules Mastery</h3>
-    <div class="tajweed-grid">
-        @foreach($tajweedRules as $rule)
-            <div class="tajweed-item">
-                <h4>
-                    <i class="fas {{ $rule['icon'] }}"></i>
-                    {{ $rule['name'] }}
-                </h4>
-                <div class="progress-bar-container">
-                    <div class="progress-bar-fill" style="width: {{ $rule['accuracy'] }}%"></div>
-                </div>
-                <div class="progress-percentage">
-                    {{ $rule['errors'] }} errors across {{ $rule['students'] }} students
-                </div>
-            </div>
-        @endforeach
-    </div>
+    <h3><i class="fas fa-wave-square"></i> Tajweed progress</h3>
+    <p>
+        Quran Lab signals are preliminary and unverified, so they are not
+        aggregated into class scores or rule mastery. Teacher-assigned
+        assignment grades are shown below.
+    </p>
 </div>
 
 <!-- Students Performance Table -->
@@ -473,8 +450,8 @@
             <tr>
                 <th>Student Name</th>
                 <th>Assignments</th>
-                <th>Average Score</th>
-                <th>Highest Score</th>
+                <th>Average Teacher Grade</th>
+                <th>Highest Teacher Grade</th>
                 <th>Attendance</th>
                 <th>Status</th>
             </tr>
@@ -495,17 +472,23 @@
                     </td>
                     <td>{{ $student['assignments_completed'] }}</td>
                     <td>
-                        @php
-                            $scoreClass = 'score-low';
-                            if($student['avg_score'] >= 80) $scoreClass = 'score-high';
-                            elseif($student['avg_score'] >= 60) $scoreClass = 'score-medium';
-                        @endphp
-                        <span class="score-badge {{ $scoreClass }}">{{ $student['avg_score'] }}%</span>
+                        @if($student['avg_score'] !== null)
+                            @php
+                                $scoreClass = $student['avg_score'] >= 80
+                                    ? 'score-high'
+                                    : ($student['avg_score'] >= 60 ? 'score-medium' : 'score-low');
+                            @endphp
+                            <span class="score-badge {{ $scoreClass }}">{{ $student['avg_score'] }}%</span>
+                        @else
+                            <span>—</span>
+                        @endif
                     </td>
-                    <td>{{ $student['highest_score'] }}%</td>
+                    <td>{{ $student['highest_score'] === null ? '—' : $student['highest_score'] . '%' }}</td>
                     <td>{{ $student['attendance'] === null ? '—' : $student['attendance'] . '%' }}</td>
                     <td>
-                        @if($student['avg_score'] >= 80)
+                        @if($student['avg_score'] === null)
+                            <i class="fas fa-minus-circle" style="color: #9ca3af;"></i> Not graded
+                        @elseif($student['avg_score'] >= 80)
                             <i class="fas fa-check-circle" style="color: #4caf50;"></i> Excellent
                         @elseif($student['avg_score'] >= 60)
                             <i class="fas fa-exclamation-circle" style="color: #ff9800;"></i> Good

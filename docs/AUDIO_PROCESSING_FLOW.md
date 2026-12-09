@@ -1,5 +1,9 @@
 # Audio Processing Flow & Methodology
 
+> Historical document: the server-side Python Tajweed pipeline below is
+> retired. Current TajweedFormer processing runs in the learner's browser;
+> multi-ayah takes are not judged as one ayah, and outputs are unverified.
+
 ## Complete SawtulTajweed Audio Processing Architecture
 
 This document outlines the complete flow of how audio recordings are processed in the SawtulTajweed system, from recording to analysis to display.

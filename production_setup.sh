@@ -149,12 +149,6 @@ if [ -f ".env" ]; then
         print_error "WARNING: APP_DEBUG should be false in production!"
     fi
     
-    if grep -q "ASSEMBLYAI_API_KEY=" .env && ! grep -q "ASSEMBLYAI_API_KEY=$" .env; then
-        print_success "AssemblyAI API key configured"
-    else
-        print_error "AssemblyAI API key not configured"
-    fi
-    
     if grep -q "OPENAI_API_KEY=" .env && ! grep -q "OPENAI_API_KEY=$" .env; then
         print_success "OpenAI API key configured"
     else

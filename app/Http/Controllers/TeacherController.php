@@ -571,50 +571,41 @@ class TeacherController extends Controller
             abort(403, 'Unauthorized access to this classroom.');
         }
         
-        $progressTracker = new \App\Services\ProgressTracker();
-        
-        // Get class-wide statistics
-        $classStats = $progressTracker->getClassStats($classroomId);
-        
         $assignmentIds = $classroom->assignments()->pluck('assignment_id');
         $submissions = \App\Models\AssignmentSubmission::whereIn('assignment_id', $assignmentIds)
-            ->whereNotNull('tajweed_analysis')
-            ->with('student.user')
+            ->with(['student.user', 'assignment'])
             ->get();
 
-        // Get individual student progress
-        $studentsProgress = [];
-        foreach ($classroom->students as $student) {
-            $studentData = $progressTracker->getUserProgress($student->id, 30);
-            $weaknesses = $progressTracker->getTopWeaknesses($student->id, 3);
-            
-            $studentsProgress[] = [
-                'student' => $student,
-                'progress' => $studentData,
-                'top_weaknesses' => $weaknesses,
-            ];
-        }
+        $totalPracticeSessions = \App\Models\PracticeSession::whereIn(
+            'student_id',
+            $classroom->students->pluck('id')
+        )->count();
 
         $students = $classroom->students->map(function ($student) use ($submissions) {
             $studentSubmissions = $submissions->where('student_id', $student->id);
-            $scores = $studentSubmissions->pluck('tajweed_score')->filter(fn ($score) => $score !== null);
-            $average = $scores->count() > 0 ? round($scores->avg(), 1) : 0;
+            $scores = $studentSubmissions->map(function ($submission) {
+                $teacherScore = $submission->score;
+                $totalMarks = $submission->assignment->total_marks ?? 0;
+
+                return $teacherScore && $totalMarks > 0
+                    ? ($teacherScore->score / $totalMarks) * 100
+                    : null;
+            })->filter(fn ($score) => $score !== null);
 
             return [
                 'id' => $student->id,
                 'name' => $student->name ?: 'Student',
                 'email' => $student->email ?: 'N/A',
                 'assignments_completed' => $studentSubmissions->count(),
-                'avg_score' => $average,
-                'highest_score' => $scores->max() ?? 0,
+                'avg_score' => $scores->count() > 0 ? round($scores->avg(), 1) : null,
+                'highest_score' => $scores->count() > 0 ? round($scores->max(), 1) : null,
                 'attendance' => null,
             ];
         });
 
         return view('teachers.class_progress', compact(
             'classroom',
-            'classStats',
-            'studentsProgress',
+            'totalPracticeSessions',
             'students'
         ));
     }
