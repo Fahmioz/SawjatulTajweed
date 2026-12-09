@@ -1,0 +1,300 @@
+/* Student assignment details modal */
+.student-assignment-modal-open { overflow: hidden; }
+
+.student-assignment-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: clamp(12px, 3vw, 32px);
+    color: #f4f1e8;
+    font-family: 'Inter', system-ui, sans-serif;
+}
+.student-assignment-modal[hidden] { display: none !important; }
+
+.student-assignment-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(3, 7, 16, .76);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.student-assignment-modal__panel {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 940px);
+    max-height: min(88vh, 900px);
+    min-height: min(420px, 88vh);
+    overflow: hidden;
+    border: 1px solid rgba(233, 185, 110, .28);
+    border-radius: 22px;
+    background:
+        radial-gradient(circle at 92% 0%, rgba(233, 185, 110, .07), transparent 32%),
+        linear-gradient(160deg, #11182a, #0a0f1c);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, .52);
+}
+
+.student-assignment-modal__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    padding: clamp(18px, 3vw, 28px);
+    border-bottom: 1px solid rgba(255, 255, 255, .09);
+    background: rgba(5, 10, 22, .55);
+}
+.student-assignment-modal__heading { min-width: 0; }
+.student-assignment-modal__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #e9b96e;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+}
+.student-assignment-modal__eyebrow i { color: #f6d9a8; }
+.student-assignment-modal__header h2 {
+    margin: 8px 0 5px;
+    color: #fff7e8;
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(1.25rem, 3vw, 1.85rem);
+    line-height: 1.2;
+    letter-spacing: -.035em;
+    overflow-wrap: break-word;
+}
+.student-assignment-modal__header p { margin: 0; color: #a5afc4; font-size: .86rem; line-height: 1.5; overflow-wrap: break-word; }
+.student-assignment-modal__close {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .045);
+    color: #f6d9a8;
+    cursor: pointer;
+}
+.student-assignment-modal__close:hover { background: rgba(233, 185, 110, .11); border-color: rgba(233, 185, 110, .38); }
+.student-assignment-modal__close:focus-visible,
+.student-assignment-modal a:focus-visible,
+.student-assignment-modal button:focus-visible { outline: 3px solid rgba(233, 185, 110, .34); outline-offset: 3px; }
+
+.student-assignment-modal__body {
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: clamp(16px, 3vw, 26px);
+    scrollbar-color: rgba(233, 185, 110, .34) rgba(255, 255, 255, .04);
+}
+.student-assignment-modal__section {
+    min-width: 0;
+    padding: clamp(15px, 2.5vw, 20px);
+    margin-bottom: 14px;
+    border: 1px solid rgba(255, 255, 255, .09);
+    border-radius: 15px;
+    background: rgba(255, 255, 255, .028);
+}
+.student-assignment-modal__section:last-child { margin-bottom: 0; }
+.student-assignment-modal__section h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 15px;
+    color: #f4f1e8;
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.student-assignment-modal__section h3 i { color: #e9b96e; }
+
+.student-assignment-modal__summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.student-assignment-modal__summary-grid > div {
+    min-width: 0;
+    padding: 11px 12px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, .075);
+    background: #050b18;
+}
+.student-assignment-modal__summary-grid span {
+    display: block;
+    margin-bottom: 5px;
+    color: #a5afc4;
+    font-size: .70rem;
+    font-weight: 650;
+    line-height: 1.35;
+}
+.student-assignment-modal__summary-grid strong {
+    display: block;
+    color: #fff7e8;
+    font-size: .88rem;
+    font-weight: 700;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+/* High-contrast Arabic / Quranic text */
+.student-assignment-modal__quran,
+.student-assignment-modal__transcription {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: clamp(18px, 3vw, 26px);
+    border: 1px solid rgba(233, 185, 110, .30);
+    border-radius: 14px;
+    background: #050b18;
+    color: #fff7e8 !important;
+    -webkit-text-fill-color: currentColor;
+    direction: rtl;
+    unicode-bidi: plaintext;
+    font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
+    line-height: 2.18;
+    letter-spacing: 0;
+    word-spacing: .04em;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+.student-assignment-modal__quran {
+    text-align: center;
+    font-size: clamp(1.55rem, 3.2vw, 2.15rem);
+    line-height: 2.25;
+}
+.student-assignment-modal__quran tajweed,
+.student-assignment-modal__quran tajweed * { -webkit-text-fill-color: currentColor; }
+.student-assignment-modal__quran tajweed { color: inherit; font-weight: 400; }
+.student-assignment-modal__quran tajweed.madda_obligatory,
+.student-assignment-modal__quran tajweed.madda_normal,
+.student-assignment-modal__quran tajweed.madda_permissible,
+.student-assignment-modal__quran tajweed.madda_prolonged,
+.student-assignment-modal__quran tajweed.madda_necessary { color: #ffaaa4; }
+.student-assignment-modal__quran tajweed.idgham_ghunnah,
+.student-assignment-modal__quran tajweed.idgham_bi_ghunnah { color: #dfb7ff; }
+.student-assignment-modal__quran tajweed.idgham_wo_ghunnah,
+.student-assignment-modal__quran tajweed.idgham_no_ghunnah { color: #ffb3d9; }
+.student-assignment-modal__quran tajweed.ikhafa { color: #9dccff; }
+.student-assignment-modal__quran tajweed.laam_shamsiyah { color: #ffc37a; }
+.student-assignment-modal__quran tajweed.ham_wasl,
+.student-assignment-modal__quran tajweed.gunnah { color: #a6e3b1; }
+.student-assignment-modal__quran span.end { display: none; }
+.student-assignment-modal__transcription {
+    margin-top: 14px;
+    text-align: right;
+    font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+}
+.student-assignment-modal__audio { display: block; width: 100%; max-width: 100%; min-height: 44px; margin-top: 14px; border-radius: 11px; }
+.student-assignment-modal__text,
+.student-assignment-modal__feedback p {
+    margin: 0;
+    color: #f4f1e8;
+    font-size: .92rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+.student-assignment-modal__material-title { margin: -3px 0 12px; color: #fff7e8; font-weight: 700; overflow-wrap: break-word; }
+.student-assignment-modal__materials { display: flex; flex-direction: column; gap: 9px; margin-bottom: 11px; }
+.student-assignment-modal__materials iframe { display: block; width: 100%; height: 220px; border: 1px solid rgba(233, 185, 110, .22); border-radius: 12px; background: #050b18; }
+.student-assignment-modal__material-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    min-height: 42px;
+    padding: 9px 12px;
+    margin-top: 8px;
+    border: 1px solid rgba(255, 255, 255, .09);
+    border-radius: 10px;
+    background: rgba(233, 185, 110, .055);
+    color: #f6d9a8;
+    font-size: .86rem;
+    font-weight: 650;
+    line-height: 1.4;
+    text-decoration: none;
+}
+.student-assignment-modal__material-link:hover { color: #fff5df; border-color: rgba(233, 185, 110, .34); background: rgba(233, 185, 110, .1); }
+.student-assignment-modal__material-link i { flex: 0 0 auto; color: #e9b96e; }
+.student-assignment-modal__material-link span { min-width: 0; overflow-wrap: break-word; }
+.student-assignment-modal__materials .student-assignment-modal__material-link { margin-top: 0; }
+.student-assignment-modal__muted { color: #a5afc4; font-size: .86rem; }
+.student-assignment-modal__feedback { margin-top: 15px; padding: 13px 14px; border-radius: 11px; border: 1px solid rgba(233, 185, 110, .24); background: rgba(233, 185, 110, .05); }
+.student-assignment-modal__feedback strong { display: block; color: #f6d9a8; font-size: .82rem; margin-bottom: 7px; }
+.student-assignment-modal__pending {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 15px 0 0;
+    padding: 12px 13px;
+    border: 1px solid rgba(233, 185, 110, .24);
+    border-radius: 11px;
+    background: rgba(233, 185, 110, .06);
+    color: #c9d2e3;
+    font-size: .8rem;
+    line-height: 1.6;
+}
+.student-assignment-modal__pending i { margin-top: 2px; color: #e9b96e; }
+.student-assignment-modal__empty { color: #a5afc4; font-size: .9rem; line-height: 1.6; }
+.student-assignment-modal__empty p { margin: 0 0 14px; }
+.student-assignment-modal__actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.student-assignment-modal__actions form { margin: 0; }
+.student-assignment-modal__actions .cdetail-btn { text-decoration: none; }
+.student-assignment-modal__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 8px 13px;
+    border: 1px solid rgba(255, 139, 128, .30);
+    border-radius: 10px;
+    background: rgba(255, 139, 128, .08);
+    color: #ff8b80;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: .82rem;
+    font-weight: 750;
+}
+.student-assignment-modal__remove:hover { background: rgba(255, 139, 128, .14); border-color: rgba(255, 139, 128, .48); }
+
+.assignment-page .submission-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--page-line, rgba(255, 255, 255, .1));
+}
+
+@media (max-width: 760px) {
+    .student-assignment-modal { padding: 10px; align-items: end; }
+    .student-assignment-modal__panel { max-height: 92vh; min-height: auto; border-radius: 18px; }
+    .student-assignment-modal__header { padding: 17px; }
+    .student-assignment-modal__body { padding: 14px; }
+    .student-assignment-modal__section { padding: 14px; }
+    .student-assignment-modal__summary-grid { grid-template-columns: 1fr; }
+    .student-assignment-modal__quran { padding: 18px 14px; text-align: right; }
+    .student-assignment-modal__actions { justify-content: stretch; }
+    .student-assignment-modal__actions .cdetail-btn,
+    .student-assignment-modal__remove { width: 100%; }
+    .student-assignment-modal__actions form { width: 100%; }
+}
+
+@media (max-width: 460px) {
+    .student-assignment-modal__header h2 { font-size: 1.12rem; }
+    .student-assignment-modal__quran { font-size: 1.45rem; }
+    .student-assignment-modal__transcription { font-size: 1.3rem; }
+}

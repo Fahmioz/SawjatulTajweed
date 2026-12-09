@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ArabicTextAligner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -70,6 +71,50 @@ class AssignmentSubmission extends Model
     public function teacherAiReviews(): HasMany
     {
         return $this->hasMany(TeacherAiReview::class, 'assignment_submission_id');
+    }
+
+    /**
+     * Return Tajweed analysis as an array, including legacy double-encoded JSON.
+     */
+    public function getTajweedAnalysisAttribute($value)
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (!is_string($value) || trim($value) === '') {
+            return [];
+        }
+
+        $decoded = $value;
+        for ($i = 0; $i < 2 && is_string($decoded); $i++) {
+            if (trim($decoded) === '') {
+                return [];
+            }
+
+            $decoded = json_decode($decoded, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                return [];
+            }
+        }
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * Compare the expected passage with the text the recognizer actually heard.
+     * Used by the assignment page so students can see recognition mistakes.
+     */
+    public function wordAlignment(): array
+    {
+        $analysis = $this->tajweed_analysis;
+        $expected = $analysis['expected_text'] ?? '';
+        $heard = $analysis['whisper_transcription_raw']
+            ?? $analysis['whisper_transcription']
+            ?? $this->transcription
+            ?? '';
+
+        return ArabicTextAligner::compare($expected, $heard);
     }
 
     /**

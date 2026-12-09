@@ -893,7 +893,7 @@
 </style>
 
 <!-- ============ HERO ============ -->
-<section class="grade-hero">
+<section class="grade-hero welcome-banner">
     <div>
         <h1>Grading Submission by <span class="hero-highlight">{{ $submission->student->name }}</span></h1>
         <p>Evaluate tajweed performance with clear evidence, structure, and feedback.</p>

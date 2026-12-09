@@ -50,7 +50,19 @@
 
         <section class="dash-panel">
             <div class="panel-heading"><div><span class="dash-eyebrow">RECENT FEEDBACK</span><h3>Latest grades</h3></div><a href="{{ route('student.progress') }}">Progress</a></div>
-            @forelse($student->scores->sortByDesc('created_at')->take(4) as $score)
+            @php
+                $gradedAssignmentIds = $gradedAssignmentIds ?? $student->submissions
+                    ->filter(function ($submission) {
+                        return ($submission->status ?? '') === 'graded';
+                    })
+                    ->pluck('assignment_id')
+                    ->unique();
+
+                $gradedScores = $student->scores->filter(function ($score) use ($gradedAssignmentIds) {
+                    return $gradedAssignmentIds->contains($score->assignment_id);
+                });
+            @endphp
+            @forelse($gradedScores->sortByDesc('created_at')->take(4) as $score)
                 @php $scoreTone = $score->score >= 80 ? 'good' : ($score->score >= 60 ? 'mid' : 'low'); @endphp
                 <div class="student-list-row grade-row">
                     <span class="row-symbol {{ $scoreTone }}"><i class="fas fa-star"></i></span>

@@ -45,6 +45,11 @@ return [
         'model' => env('OPENAI_MODEL', 'gpt-4o'),
     ],
 
+    'quranlab' => [
+        'api_key' => env('QURANLAB_KEY'),
+        'web_key' => env('VITE_QURANLAB_KEY'),
+    ],
+
     'python' => [
         'executable' => env('PYTHON_EXECUTABLE', 'python'),
     ],

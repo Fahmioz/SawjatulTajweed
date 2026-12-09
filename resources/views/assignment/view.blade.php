@@ -26,17 +26,20 @@
     </div>
     <div style="text-align: right; margin-top: 50px;">
         @php
-            $score = \App\Models\Score::where('assignment_id', $assignment->assignment_id)
-                                     ->where('user_id', Auth::id())
-                                     ->first();
+            $isGradedSubmission = ($submission->status ?? '') === 'graded';
+            $score = $isGradedSubmission
+                ? \App\Models\Score::where('assignment_id', $assignment->assignment_id)
+                    ->where('user_id', Auth::id())
+                    ->first()
+                : null;
         @endphp
         @if($score)
             <div class="status-badge status-graded">
-                🏆 Your Score: {{ $score->score }}/{{ $assignment->total_marks }}
+                🏆 Teacher Score: {{ $score->score }}/{{ $assignment->total_marks }}
             </div>
         @else
             <div class="status-badge status-pending">
-                ⏳ Awaiting Grading
+                ⏳ Pending review
             </div>
         @endif
         <div class="submitted-date">
@@ -195,7 +198,7 @@
         <div class="analysis-header">
             <div class="score-badge">{{ $analysis['overall_score']['score'] ?? 0 }}%</div>
             <div class="score-details">
-                <h3>✨ Tajweed Analysis Results</h3>
+                <h3>✨ AI Practice Analysis</h3>
                 <p class="score-feedback">{{ $analysis['overall_score']['feedback'] ?? 'Analysis complete' }}</p>
             </div>
         </div>
@@ -285,7 +288,7 @@
 @endif
 
 <!-- Teacher Feedback -->
-@if($submission->teacher_feedback || (isset($score) && $score && $score->feedback))
+@if($isGradedSubmission && ($submission->teacher_feedback || (isset($score) && $score && $score->feedback)))
 <div class="feedback-card">
     <h3 class="feedback-title">👨‍🏫 Teacher Feedback</h3>
     <p class="feedback-text">{{ $submission->teacher_feedback ?? $score->feedback ?? 'No feedback yet.' }}</p>

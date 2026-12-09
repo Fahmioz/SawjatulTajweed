@@ -24,6 +24,7 @@
         "@parcel/watcher@2.5.1": true
     },
     "dependencies": {
+        "@quran-lab/tajweedformer": "^4.1.0",
         "gsap": "^3.15.1"
     }
 }

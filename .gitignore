@@ -9,6 +9,9 @@
 .env
 .env.backup
 .env.production
+/.env.development.local
+/.env.production.local
+.quranlab-sdk.checked
 .phpactor.json
 .phpunit.result.cache
 Homestead.json

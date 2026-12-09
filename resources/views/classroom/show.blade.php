@@ -5,6 +5,7 @@
 
 @section('page-styles')
     <link rel="stylesheet" href="{{ asset('css/classroom-detail.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('css/student-assignment-modal.css') }}?v=2">
 @endsection
 
 @section('content')
@@ -181,19 +182,24 @@
                                             {{ $submissionCounts->get($assignment->assignment_id, 0) }} submission{{ $submissionCounts->get($assignment->assignment_id, 0) != 1 ? 's' : '' }}
                                         </span>
                                     @else
-                                        @php $submitted = isset($submissions[$assignment->assignment_id]); @endphp
-                                        <span class="{{ $submitted ? 'cdetail-status--yes' : 'cdetail-status--no' }}">
-                                            <i class="fas fa-{{ $submitted ? 'check-circle' : 'hourglass-half' }}"></i>
-                                            {{ $submitted ? 'Submitted' : 'Not submitted' }}
+                                        @php
+                                            $cardSubmission = $submissions[$assignment->assignment_id] ?? null;
+                                            $cardGraded = $cardSubmission && ($cardSubmission->status ?? '') === 'graded';
+                                        @endphp
+                                        <span class="{{ $cardSubmission ? 'cdetail-status--yes' : 'cdetail-status--no' }}">
+                                            <i class="fas fa-{{ !$cardSubmission ? 'hourglass-half' : ($cardGraded ? 'check-circle' : 'clock') }}"></i>
+                                            {{ !$cardSubmission ? 'Not submitted' : ($cardGraded ? 'Graded' : 'Pending review') }}
                                         </span>
                                     @endif
                                 </div>
                             </div>
                             <span class="cdetail-points">{{ $assignment->total_marks }} pts</span>
                             <div class="cdetail-assignment-actions">
-                                <a href="{{ route('assignment.show', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">View</a>
                                 @if($isTeacher)
+                                    <a href="{{ route('assignment.show', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">View</a>
                                     <a href="{{ route('assignment.edit', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">Edit</a>
+                                @else
+                                    <button type="button" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm" data-open-assignment-modal="student-assignment-modal-{{ $assignment->assignment_id }}" aria-haspopup="dialog">View</button>
                                 @endif
                             </div>
                         </div>
@@ -214,4 +220,248 @@
         </section>
     </div>
 </div>
+
+{{-- Student-only assignment details: view in place instead of leaving the classroom. --}}
+@if(!$isTeacher)
+    @foreach($assignments as $assignment)
+        @php
+            $modalSubmission = $submissions[$assignment->assignment_id] ?? null;
+            $modalId = 'student-assignment-modal-' . $assignment->assignment_id;
+            $modalTitleId = $modalId . '-title';
+            $expectedRecitation = (string) ($assignment->expected_recitation ?? '');
+            $hasTajweedMarkup = str_contains($expectedRecitation, '<tajweed') || str_contains($expectedRecitation, '<span class=end');
+            $modalIsGraded = $modalSubmission && ($modalSubmission->status ?? '') === 'graded';
+            $modalEditingClosed = $modalSubmission && !empty($assignment->due_date) && now()->greaterThan($assignment->due_date);
+            $modalStatusLabel = !$modalSubmission ? 'Not submitted' : ($modalIsGraded ? 'Graded' : 'Pending review');
+        @endphp
+
+        <div class="student-assignment-modal" id="{{ $modalId }}" role="dialog" aria-modal="true" aria-labelledby="{{ $modalTitleId }}" hidden>
+            <div class="student-assignment-modal__backdrop" data-close-assignment-modal aria-hidden="true"></div>
+            <section class="student-assignment-modal__panel" aria-label="Assignment details">
+                <header class="student-assignment-modal__header">
+                    <div class="student-assignment-modal__heading">
+                        <span class="student-assignment-modal__eyebrow"><i class="fas fa-book-quran" aria-hidden="true"></i> Assignment details</span>
+                        <h2 id="{{ $modalTitleId }}">
+                            {{ $assignment->surah ? $assignment->surah . ' ' . $assignment->start_verse . '-' . ($assignment->end_verse ?? $assignment->start_verse) : 'Assignment' }}
+                        </h2>
+                        <p>{{ $classroom->class_name }} · {{ $assignment->total_marks }} points</p>
+                    </div>
+                    <button type="button" class="student-assignment-modal__close" data-close-assignment-modal aria-label="Close assignment details">
+                        <i class="fas fa-times" aria-hidden="true"></i>
+                    </button>
+                </header>
+
+                <div class="student-assignment-modal__body">
+                    <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-overview">
+                        <h3 id="{{ $modalId }}-overview"><i class="fas fa-circle-info" aria-hidden="true"></i> Assigned Quran Verse</h3>
+                        <div class="student-assignment-modal__summary-grid">
+                            <div><span>Surah</span><strong>{{ $assignment->surah ?: 'Assignment' }}</strong></div>
+                            <div><span>Ayat From</span><strong>{{ $assignment->start_verse ?? 'N/A' }}</strong></div>
+                            <div><span>Ayat To</span><strong>{{ $assignment->end_verse ?? $assignment->start_verse ?? 'N/A' }}</strong></div>
+                            <div><span>Due Date</span><strong>{{ \Carbon\Carbon::parse($assignment->due_date)->format('F d, Y h:i A') }}</strong></div>
+                            <div><span>Total Marks</span><strong>{{ $assignment->total_marks }} points</strong></div>
+                            <div><span>Submission Type</span><strong>{{ $assignment->is_voice_submission ? 'Voice Recording' : 'Text Submission' }}</strong></div>
+                            <div><span>Status</span><strong>{{ $modalStatusLabel }}</strong></div>
+                        </div>
+                    </section>
+
+                    @if($expectedRecitation !== '')
+                        <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-quran">
+                            <h3 id="{{ $modalId }}-quran"><i class="fas fa-language" aria-hidden="true"></i> Expected Arabic Text</h3>
+                            <div class="student-assignment-modal__quran" dir="rtl" lang="ar">
+                                @if($hasTajweedMarkup)
+                                    {!! $expectedRecitation !!}
+                                @else
+                                    {!! nl2br(e($expectedRecitation)) !!}
+                                @endif
+                            </div>
+                        </section>
+                    @endif
+
+                    @if($assignment->reference_audio_url)
+                        <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-reference-audio">
+                            <h3 id="{{ $modalId }}-reference-audio"><i class="fas fa-headphones" aria-hidden="true"></i> Reference Audio (Sheikh Alafasy)</h3>
+                            <audio controls preload="metadata" class="student-assignment-modal__audio" aria-label="Reference recitation audio">
+                                @if(str_starts_with($assignment->reference_audio_url, 'references/'))
+                                    <source src="{{ Storage::url($assignment->reference_audio_url) }}" type="audio/mpeg">
+                                @else
+                                    <source src="{{ $assignment->reference_audio_url }}" type="audio/mpeg">
+                                @endif
+                                Your browser does not support the audio element.
+                            </audio>
+                        </section>
+                    @endif
+
+                    @if($assignment->instructions)
+                        <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-instructions">
+                            <h3 id="{{ $modalId }}-instructions"><i class="fas fa-clipboard-list" aria-hidden="true"></i> Instructions</h3>
+                            <p class="student-assignment-modal__text">{{ $assignment->instructions }}</p>
+                        </section>
+                    @endif
+
+                    @if($assignment->material)
+                        <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-materials">
+                            <h3 id="{{ $modalId }}-materials"><i class="fas fa-book-open" aria-hidden="true"></i> Reference Materials</h3>
+                            <p class="student-assignment-modal__material-title">{{ $assignment->material->title }}</p>
+                            @if($assignment->material->items && $assignment->material->items->count() > 0)
+                                <div class="student-assignment-modal__materials">
+                                    @foreach($assignment->material->items as $item)
+                                        @if($item->type === 'youtube' && $item->path)
+                                            @php
+                                                preg_match('/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/', $item->path, $ytMatch);
+                                                $videoId = $ytMatch[1] ?? null;
+                                            @endphp
+                                            @if($videoId)
+                                                <iframe src="https://www.youtube.com/embed/{{ $videoId }}" title="{{ $item->title ?: 'Reference video' }}" loading="lazy" allowfullscreen></iframe>
+                                            @endif
+                                        @elseif(in_array($item->type, ['file','image']) && $item->path)
+                                            <a href="{{ asset('storage/' . $item->path) }}" target="_blank" rel="noopener" class="student-assignment-modal__material-link">
+                                                <i class="fas fa-file-pdf" aria-hidden="true"></i><span>{{ $item->title ?: basename($item->path) }}</span>
+                                            </a>
+                                        @elseif($item->type === 'url' && $item->path)
+                                            <a href="{{ $item->path }}" target="_blank" rel="noopener" class="student-assignment-modal__material-link">
+                                                <i class="fas fa-link" aria-hidden="true"></i><span>{{ $item->title ?: $item->path }}</span>
+                                            </a>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @else
+                                <p class="student-assignment-modal__muted">No items attached to this material.</p>
+                            @endif
+                            <a href="{{ route('student.material.show', ['id' => $assignment->material->material_id, 'from' => 'assignment', 'assignment' => $assignment->assignment_id]) }}" class="student-assignment-modal__material-link">
+                                <i class="fas fa-arrow-right" aria-hidden="true"></i><span>View Full Material</span>
+                            </a>
+                        </section>
+                    @endif
+
+                    <section class="student-assignment-modal__section" aria-labelledby="{{ $modalId }}-submission">
+                        <h3 id="{{ $modalId }}-submission"><i class="fas fa-check-circle" aria-hidden="true"></i> Your Submission</h3>
+                        @if($modalSubmission)
+                            <div class="student-assignment-modal__summary-grid">
+                                <div><span>Submitted At</span><strong>{{ $modalSubmission->submitted_at ? $modalSubmission->submitted_at->format('F d, Y h:i A') : 'Processing...' }}</strong></div>
+                                <div><span>Status</span><strong>{{ $modalIsGraded ? 'Graded' : 'Pending review' }}</strong></div>
+                                @if($modalIsGraded && $modalSubmission->score)
+                                    <div><span>Teacher Score</span><strong>{{ $modalSubmission->score->score ?? 'Not graded' }} / {{ $assignment->total_marks }}</strong></div>
+                                @endif
+                            </div>
+                            @if(!$modalIsGraded)
+                                <p class="student-assignment-modal__pending">
+                                    <i class="fas fa-hourglass-half" aria-hidden="true"></i>
+                                    Your recitation is waiting for your teacher to mark it. No grade or teacher feedback is shown yet.
+                                </p>
+                            @endif
+
+                            @if($modalSubmission->audio_file_path)
+                                <audio controls preload="metadata" class="student-assignment-modal__audio" aria-label="Your submitted recording">
+                                    <source src="{{ Storage::url($modalSubmission->audio_file_path) }}">
+                                    Your browser does not support the audio element.
+                                </audio>
+                            @endif
+
+                            @if($modalSubmission->transcription)
+                                <div class="student-assignment-modal__transcription" dir="rtl" lang="ar">{{ $modalSubmission->transcription }}</div>
+                            @endif
+
+                            @if($modalIsGraded && $modalSubmission->score && !empty($modalSubmission->score->feedback))
+                                <div class="student-assignment-modal__feedback">
+                                    <strong>Teacher Feedback</strong>
+                                    <p>{{ $modalSubmission->score->feedback }}</p>
+                                </div>
+                            @endif
+
+                            @if($modalEditingClosed)
+                                <p class="student-assignment-modal__pending">
+                                    <i class="fas fa-lock" aria-hidden="true"></i>
+                                    The due date has passed, so this submission can no longer be edited or removed.
+                                </p>
+                            @else
+                                <div class="student-assignment-modal__actions">
+                                    <a href="{{ route('student.assignment.submit', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--primary cdetail-btn--sm">
+                                        <i class="fas fa-pen-to-square" aria-hidden="true"></i> Edit
+                                    </a>
+                                    <form action="{{ route('student.assignment.destroy', $assignment->assignment_id) }}" method="POST" onsubmit="return confirm('Remove your submission? This cannot be undone.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="student-assignment-modal__remove">
+                                            <i class="fas fa-trash" aria-hidden="true"></i> Remove
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
+                        @else
+                            <div class="student-assignment-modal__empty">
+                                <p>No submission yet. Start recording your recitation to submit this assignment.</p>
+                                <a href="{{ route('student.assignment.submit', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--primary cdetail-btn--sm">
+                                    <i class="fas fa-microphone" aria-hidden="true"></i> Start Recording
+                                </a>
+                            </div>
+                        @endif
+                    </section>
+                </div>
+            </section>
+        </div>
+    @endforeach
+
+    <script>
+    (function () {
+        var body = document.body;
+        var lastFocused = null;
+
+        function closeModal(modal) {
+            if (!modal) return;
+            modal.classList.remove('is-open');
+            modal.hidden = true;
+            if (!document.querySelector('.student-assignment-modal.is-open')) {
+                body.classList.remove('student-assignment-modal-open');
+                if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+                lastFocused = null;
+            }
+        }
+
+        function openModal(modal) {
+            if (!modal) return;
+            lastFocused = document.activeElement;
+            modal.hidden = false;
+            modal.classList.add('is-open');
+            body.classList.add('student-assignment-modal-open');
+            var closeButton = modal.querySelector('.student-assignment-modal__close');
+            if (closeButton) closeButton.focus();
+        }
+
+        document.querySelectorAll('[data-open-assignment-modal]').forEach(function (trigger) {
+            trigger.addEventListener('click', function () {
+                openModal(document.getElementById(trigger.getAttribute('data-open-assignment-modal')));
+            });
+        });
+
+        document.querySelectorAll('.student-assignment-modal [data-close-assignment-modal]').forEach(function (closer) {
+            closer.addEventListener('click', function () {
+                closeModal(closer.closest('.student-assignment-modal'));
+            });
+        });
+
+        document.addEventListener('keydown', function (event) {
+            var open = document.querySelector('.student-assignment-modal.is-open');
+            if (!open) return;
+
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeModal(open);
+                return;
+            }
+
+            if (event.key === 'Tab') {
+                var focusable = Array.prototype.slice.call(open.querySelectorAll(
+                    'a[href], button:not([disabled]), audio[controls], iframe, [tabindex]:not([tabindex="-1"])'
+                )).filter(function (element) { return element.offsetParent !== null; });
+                if (!focusable.length) return;
+                var first = focusable[0];
+                var last = focusable[focusable.length - 1];
+                if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+                else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+            }
+        });
+    })();
+    </script>
+@endif
 @endsection

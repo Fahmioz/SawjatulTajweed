@@ -53,21 +53,41 @@ class HomeController extends Controller
             return view('teachers.index', compact('stats', 'teacher'));
         } elseif (Auth::user()->role_id == 2) {
             // Student dashboard - show stats
-            $student = Student::with(['classrooms.teacher', 'classrooms.assignments', 'scores'])
+            $student = Student::with(['classrooms.teacher', 'classrooms.assignments', 'scores', 'submissions'])
                 ->findOrFail(Auth::id());
             
             $enrolledClassesCount = $student->classrooms->count();
-            $completedAssignments = $student->scores->count();
-            $averageScore = $student->scores->avg('score') ?? 0;
-            $totalAssignments = $student->classrooms->flatMap->assignments->count();
-            $pendingAssignments = $totalAssignments - $completedAssignments;
-            
+
+            $allAssignmentIds = $student->classrooms->flatMap->assignments->pluck('assignment_id')->unique();
+            $totalAssignments = $allAssignmentIds->count();
+
+            $submittedAssignmentIds = $student->submissions->pluck('assignment_id')->unique();
+            $completedAssignments = $submittedAssignmentIds->intersect($allAssignmentIds)->count();
+            $pendingAssignments = max(0, $totalAssignments - $completedAssignments);
+
+            // Only teacher-graded submissions count toward the average. AI
+            // practice checks must not appear as grades.
+            $gradedAssignmentIds = $student->submissions
+                ->filter(function ($submission) {
+                    return ($submission->status ?? '') === 'graded';
+                })
+                ->pluck('assignment_id')
+                ->unique();
+
+            $averageScore = $student->scores
+                ->filter(function ($score) use ($allAssignmentIds, $gradedAssignmentIds) {
+                    return $allAssignmentIds->contains($score->assignment_id)
+                        && $gradedAssignmentIds->contains($score->assignment_id);
+                })
+                ->avg('score') ?? 0;
+
             return view('students.index', compact(
                 'student',
                 'enrolledClassesCount',
                 'completedAssignments',
                 'averageScore',
-                'pendingAssignments'
+                'pendingAssignments',
+                'gradedAssignmentIds'
             ));
         }
         

@@ -31,12 +31,21 @@ class StudentController extends Controller
         // Calculate pending assignments
         $pendingAssignments = max(0, $totalAssignments - $completedAssignments);
         
-        // Calculate average score from enrolled classes only
+        // Only teacher-graded submissions count toward the average. AI practice
+        // checks live inside tajweed_analysis and must not look like grades.
+        $gradedAssignmentIds = $student->submissions
+            ->filter(function ($submission) {
+                return ($submission->status ?? '') === 'graded';
+            })
+            ->pluck('assignment_id')
+            ->unique();
+
         $averageScore = $student->scores()
             ->whereIn('assignment_id', $allAssignmentIds)
+            ->whereIn('assignment_id', $gradedAssignmentIds->all())
             ->avg('score') ?? 0;
-        
-        return view('students.index', compact('student', 'enrolledClassesCount', 'completedAssignments', 'averageScore', 'pendingAssignments'));
+
+        return view('students.index', compact('student', 'enrolledClassesCount', 'completedAssignments', 'averageScore', 'pendingAssignments', 'gradedAssignmentIds'));
     }
 
     public function profile()
@@ -139,6 +148,10 @@ class StudentController extends Controller
             $assignment = \App\Models\Assignment::with('material.items', 'classroom')->findOrFail($assignmentId);
             \Log::info('Assignment loaded: ' . $assignment->surah . ' verses ' . $assignment->start_verse . '-' . ($assignment->end_verse ?? $assignment->start_verse));
             \Log::info('Tajweed rules: ' . json_encode($assignment->tajweed_rules));
+
+            $submission = \App\Models\AssignmentSubmission::where('assignment_id', $assignmentId)
+                ->where('student_id', Auth::id())
+                ->first();
             
             $student = Student::find(Auth::id());
             if (!$student || !$student->classrooms()->where('class_id', $assignment->class_id)->exists()) {
@@ -179,8 +192,24 @@ class StudentController extends Controller
                 }
             }
             
+            // Plain expected text powers live word tracking and the pre-submit
+            // AI check. Prefer the fetched verses, then the stored snapshot.
+            $expectedPlain = '';
+            if (is_array($verses)) {
+                $expectedPlain = trim((string) ($verses['arabic_plain'] ?? ''));
+                if ($expectedPlain === '' && !empty($verses['arabic_html'])) {
+                    $expectedPlain = trim(strip_tags((string) $verses['arabic_html']));
+                }
+            }
+            if ($expectedPlain === '' && !empty($assignment->expected_recitation)) {
+                $expectedPlain = trim(strip_tags((string) $assignment->expected_recitation));
+            }
+            $expectedPlain = trim(html_entity_decode((string) $expectedPlain, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+            $editingClosed = $submission && $this->submissionEditingClosed($assignment);
+
             \Log::info('Returning view with assignment data');
-            return view('assignment.submit', compact('assignment', 'verses'));
+            return view('assignment.submit', compact('assignment', 'verses', 'submission', 'expectedPlain', 'editingClosed'));
             
         } catch (\Exception $e) {
             \Log::error('Error loading assignment submission page: ' . $e->getMessage());
@@ -237,6 +266,7 @@ class StudentController extends Controller
                     'text_submission' => 'nullable|string',
                     'transcription' => 'nullable|string',
                     'recorded_audio' => 'nullable|string',
+                    'preview_token' => 'nullable|string|max:64',
                 ]);
 
                 if ($request->hasFile('audio_file')) {
@@ -281,6 +311,28 @@ class StudentController extends Controller
                 ->where('student_id', Auth::id())
                 ->first();
 
+            $isEditing = (bool) $submission;
+            $previousAudioPath = $submission->audio_file_path ?? null;
+            $audioReplacementPath = null;
+            $hasNewAudio = $request->filled('recorded_audio') || $request->hasFile('audio_file');
+
+            if ($isEditing && $this->submissionEditingClosed($assignment)) {
+                return back()->withErrors([
+                    'error' => 'The due date for this assignment has passed, so this submission can no longer be edited.',
+                ])->withInput();
+            }
+
+            // A preview token points at an audio file the student already had
+            // analyzed. Submitting it reuses that analysis instead of running
+            // the slow recognizer a second time.
+            $preview = $this->readPreview($request->input('preview_token'), Auth::id(), $assignment->assignment_id);
+
+            if ($request->filled('preview_token') && !$preview && !$hasNewAudio) {
+                return back()->withErrors([
+                    'error' => 'The checked recording expired before it was submitted. Please record again.',
+                ])->withInput();
+            }
+
             if (!$submission) {
                 $submission = new \App\Models\AssignmentSubmission();
                 $submission->assignment_id = $assignmentId;
@@ -290,6 +342,56 @@ class StudentController extends Controller
             $submission->text_submission = $validated['text_submission'] ?? null;
             $submission->status = 'submitted';
             $submission->submitted_at = now();
+
+            if ($isEditing) {
+                // Editing invalidates stale grading, feedback, AI reviews, and error logs.
+                \App\Models\Score::where('assignment_id', $assignmentId)
+                    ->where('user_id', Auth::id())
+                    ->delete();
+                \App\Models\TajweedErrorLog::where('assignment_submission_id', $submission->id)->delete();
+                \App\Models\TeacherAiReview::where('assignment_submission_id', $submission->id)->delete();
+            }
+
+            if ($hasNewAudio) {
+                $submission->transcription = null;
+                $submission->tajweed_analysis = null;
+            }
+
+            if ($preview) {
+                try {
+                    $extension = preg_replace('/[^a-z0-9]/i', '', (string) ($preview['extension'] ?: 'webm')) ?: 'webm';
+                    $filename = time() . '_' . uniqid() . '.' . $extension;
+                    $submissionsDir = storage_path('app/public/submissions');
+                    if (!is_dir($submissionsDir)) {
+                        mkdir($submissionsDir, 0755, true);
+                    }
+
+                    $destination = $submissionsDir . '/' . $filename;
+                    if (!@copy($preview['audio_full_path'], $destination)) {
+                        throw new \RuntimeException('The checked recording could not be saved.');
+                    }
+
+                    $submission->audio_file_path = 'submissions/' . $filename;
+                    $submission->save();
+
+                    $job = new ProcessSubmissionAudio(0);
+                    $job->persistAnalysis($submission, $preview['analysis']);
+
+                    if ($previousAudioPath && $previousAudioPath !== $submission->audio_file_path) {
+                        $this->removeStoredAudio($previousAudioPath);
+                    }
+
+                    $this->discardPreview($preview['token'], $preview['extension']);
+
+                    return redirect()->route('assignment.show', $assignment->assignment_id)
+                        ->with('success', 'Assignment submitted with your checked recitation.');
+                } catch (\Throwable $e) {
+                    \Log::error('Failed to submit previewed audio: ' . $e->getMessage());
+                    return back()->withErrors([
+                        'error' => 'The checked recording could not be submitted. Please record again.',
+                    ])->withInput();
+                }
+            }
 
             if ($request->has('transcription') && !empty(trim($request->transcription))) {
                 $submission->transcription = trim($request->transcription);
@@ -325,6 +427,7 @@ class StudentController extends Controller
 
                     if (file_put_contents($fullPath, $data)) {
                         $submission->audio_file_path = 'submissions/' . $filename;
+                        $audioReplacementPath = $submission->audio_file_path;
                         \Log::info('[OK] Live recording audio saved successfully: ' . $submission->audio_file_path . ' (Size: ' . strlen($data) . ' bytes)');
                     } else {
                         \Log::error('Failed to save live recording audio file');
@@ -351,6 +454,7 @@ class StudentController extends Controller
                     try {
                         $path = $file->storeAs('submissions', $filename, 'public');
                         $submission->audio_file_path = $path;
+                        $audioReplacementPath = $path;
                         \Log::info('[OK] Audio file uploaded successfully: ' . $path);
                     } catch (\Exception $e) {
                         \Log::error('Failed to store uploaded file: ' . $e->getMessage());
@@ -365,6 +469,10 @@ class StudentController extends Controller
             try {
                 $submission->save();
                 \Log::info('[OK] Submission saved successfully with ID: ' . $submission->id);
+
+                if ($audioReplacementPath && $previousAudioPath && $previousAudioPath !== $audioReplacementPath) {
+                    $this->removeStoredAudio($previousAudioPath);
+                }
             } catch (\Exception $e) {
                 \Log::error('Failed to save submission: ' . $e->getMessage());
                 \Log::error('Stack trace: ' . $e->getTraceAsString());
@@ -409,6 +517,329 @@ class StudentController extends Controller
         }
     }
     
+    /**
+     * Run the full recitation analysis before anything is submitted.
+     *
+     * The audio is kept in a short-lived preview cache. If the student then
+     * submits, storeSubmission() reuses this exact analysis instead of running
+     * the recognizer a second time.
+     */
+    public function previewSubmission(Request $request, $assignmentId)
+    {
+        set_time_limit(600);
+
+        try {
+            $assignment = \App\Models\Assignment::with('classroom')->findOrFail($assignmentId);
+            $student = Student::find(Auth::id());
+
+            if (!$student || !$student->classrooms()->where('class_id', $assignment->class_id)->exists()) {
+                return response()->json(['error' => 'You are not enrolled in this class.'], 403);
+            }
+
+            $existing = \App\Models\AssignmentSubmission::where('assignment_id', $assignment->assignment_id)
+                ->where('student_id', Auth::id())
+                ->first();
+
+            if ($existing && $this->submissionEditingClosed($assignment)) {
+                return response()->json([
+                    'error' => 'The due date for this assignment has passed, so this submission can no longer be edited.',
+                ], 423);
+            }
+
+            $payload = $this->audioPayloadFromRequest($request);
+            if ($payload === null) {
+                return response()->json(['error' => 'Record your recitation or choose an audio file first.'], 422);
+            }
+
+            [$binary, $extension] = $payload;
+
+            if (strlen($binary) < 4096) {
+                return response()->json(['error' => 'That recording is too short to check. Please recite the passage and try again.'], 422);
+            }
+
+            if (strlen($binary) > 10 * 1024 * 1024) {
+                return response()->json(['error' => 'That recording is too large to check. Please keep it under 10 MB.'], 422);
+            }
+
+            $token = bin2hex(random_bytes(24));
+            $publicDir = storage_path('app/public/previews');
+            if (!is_dir($publicDir)) {
+                mkdir($publicDir, 0755, true);
+            }
+
+            $relativePath = 'previews/' . $token . '.' . $extension;
+            $fullPath = storage_path('app/public/' . $relativePath);
+
+            if (file_put_contents($fullPath, $binary) === false) {
+                return response()->json(['error' => 'The recording could not be saved for checking.'], 500);
+            }
+
+            $job = new ProcessSubmissionAudio(0);
+            $analysis = $job->analyzeStoredAudio($relativePath, $assignment);
+
+            $expected = (string) ($analysis['expected_text'] ?? '');
+            $heard = (string) ($analysis['whisper_transcription_raw']
+                ?? $analysis['whisper_transcription']
+                ?? $analysis['transcribed_text']
+                ?? '');
+            $alignment = \App\Services\ArabicTextAligner::compare($expected, $heard);
+
+            $metaDir = storage_path('app/previews');
+            if (!is_dir($metaDir)) {
+                mkdir($metaDir, 0755, true);
+            }
+
+            file_put_contents(
+                $metaDir . '/' . $token . '.json',
+                json_encode([
+                    'user_id' => Auth::id(),
+                    'assignment_id' => $assignment->assignment_id,
+                    'audio_path' => $relativePath,
+                    'extension' => $extension,
+                    'created_at' => time(),
+                    'analysis' => $analysis,
+                ], JSON_UNESCAPED_UNICODE)
+            );
+
+            $this->cleanupPreviewCache();
+
+            return response()->json([
+                'token' => $token,
+                'analysis' => $this->buildPreviewPayload($analysis, $alignment, $expected, $heard),
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('Preview analysis failed: ' . $e->getMessage());
+            \Log::error('Stack trace: ' . $e->getTraceAsString());
+
+            return response()->json([
+                'error' => 'The AI check could not finish. You can still submit your recording; your teacher will review it.',
+            ], 500);
+        }
+    }
+
+    private function audioPayloadFromRequest(Request $request): ?array
+    {
+        if ($request->hasFile('audio_file')) {
+            $file = $request->file('audio_file');
+            if (!$file || !$file->isValid()) {
+                return null;
+            }
+
+            $mime = (string) $file->getMimeType();
+            $extension = strtolower((string) ($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'webm'));
+            $extension = preg_replace('/[^a-z0-9]/i', '', $extension) ?: 'webm';
+
+            $allowedExtensions = ['webm', 'mp3', 'wav', 'm4a', 'mp4', 'ogg', 'oga', 'opus', 'aac', 'flac', 'mpeg'];
+            $looksLikeAudio = str_starts_with($mime, 'audio/')
+                || str_starts_with($mime, 'video/')
+                || in_array($extension, $allowedExtensions, true);
+
+            if (!$looksLikeAudio) {
+                return null;
+            }
+
+            if ($file->getSize() > 10 * 1024 * 1024) {
+                return null;
+            }
+
+            $binary = file_get_contents($file->getRealPath());
+            return $binary !== false ? [$binary, $extension] : null;
+        }
+
+        if ($request->filled('recorded_audio')) {
+            $data = (string) $request->input('recorded_audio');
+
+            if (preg_match('/^data:(?:audio|video)\/([^;,]+)(?:;codecs=[^;,]+)?;base64,(.+)$/s', $data, $matches)) {
+                $extension = strtolower($matches[1]);
+                $extension = $extension === 'mpeg' ? 'mp3' : $extension;
+                $extension = preg_replace('/[^a-z0-9]/i', '', $extension) ?: 'webm';
+
+                $binary = base64_decode($matches[2], true);
+                return $binary !== false ? [$binary, $extension] : null;
+            }
+
+            $binary = base64_decode($data, true);
+            return $binary !== false ? [$binary, 'webm'] : null;
+        }
+
+        return null;
+    }
+
+    private function buildPreviewPayload(array $analysis, array $alignment, string $expected, string $heard): array
+    {
+        $overall = $analysis['overall_score'] ?? [];
+        $ai = $analysis['ai_feedback'] ?? [];
+
+        $ruleDefinitions = [
+            'madd_analysis' => ['label' => 'Madd (Elongation)', 'icon' => 'fa-water'],
+            'idgham_bila_ghunnah_analysis' => ['label' => 'Idgham Bila Ghunnah', 'icon' => 'fa-wave-square'],
+            'idgham_bi_ghunnah_analysis' => ['label' => 'Idgham Bi Ghunnah', 'icon' => 'fa-water'],
+        ];
+
+        $rules = [];
+        foreach ($ruleDefinitions as $key => $definition) {
+            $rule = $analysis[$key] ?? null;
+            if (!is_array($rule)) {
+                continue;
+            }
+
+            $applicable = !empty($rule['rule_applicable']);
+            $rules[] = [
+                'key' => $key,
+                'label' => $definition['label'],
+                'icon' => $definition['icon'],
+                'applicable' => $applicable,
+                'percentage' => $applicable ? round((float) ($rule['percentage'] ?? 0)) : null,
+                'summary' => $rule['rule_feedback'] ?? ($applicable ? '' : 'Not present in this passage.'),
+                'issues' => array_slice((array) ($rule['issues'] ?? []), 0, 4),
+            ];
+        }
+
+        return [
+            'score' => isset($overall['score']) ? (int) round((float) $overall['score']) : null,
+            'word_accuracy' => isset($overall['word_accuracy']) ? (int) round((float) $overall['word_accuracy']) : null,
+            'grade' => $overall['grade'] ?? null,
+            'feedback' => $overall['feedback'] ?? null,
+            'expected' => $expected,
+            'heard' => $heard,
+            'alignment' => $alignment,
+            'rules' => $rules,
+            'ai_feedback' => [
+                'summary' => $ai['summary'] ?? null,
+                'improvements' => array_values((array) ($ai['improvements'] ?? [])),
+                'next_steps' => $ai['next_steps'] ?? null,
+            ],
+            'duration' => isset($analysis['audio_duration']) ? round((float) $analysis['audio_duration'], 1) : null,
+        ];
+    }
+
+    private function readPreview($token, int $userId, int $assignmentId): ?array
+    {
+        $token = (string) $token;
+        if (!preg_match('/^[a-f0-9]{48}$/', $token)) {
+            return null;
+        }
+
+        $metaPath = storage_path('app/previews/' . $token . '.json');
+        if (!is_file($metaPath)) {
+            return null;
+        }
+
+        $meta = json_decode((string) file_get_contents($metaPath), true);
+        if (!is_array($meta)) {
+            return null;
+        }
+
+        if ((int) ($meta['user_id'] ?? 0) !== $userId || (int) ($meta['assignment_id'] ?? 0) !== $assignmentId) {
+            return null;
+        }
+
+        if ((int) ($meta['created_at'] ?? 0) < time() - 6 * 3600) {
+            $this->discardPreview($token, (string) ($meta['extension'] ?? 'webm'));
+            return null;
+        }
+
+        $audioFullPath = storage_path('app/public/' . (string) ($meta['audio_path'] ?? ''));
+        if (!is_file($audioFullPath)) {
+            return null;
+        }
+
+        $meta['token'] = $token;
+        $meta['audio_full_path'] = $audioFullPath;
+        return $meta;
+    }
+
+    private function discardPreview($token, $extension): void
+    {
+        $token = (string) $token;
+        if (!preg_match('/^[a-f0-9]{48}$/', $token)) {
+            return;
+        }
+
+        $extension = preg_replace('/[^a-z0-9]/i', '', (string) $extension) ?: 'webm';
+
+        @unlink(storage_path('app/previews/' . $token . '.json'));
+        @unlink(storage_path('app/public/previews/' . $token . '.' . $extension));
+        @unlink(storage_path('app/public/previews/' . $token . '_converted.wav'));
+    }
+
+    private function cleanupPreviewCache(): void
+    {
+        $metaFiles = glob(storage_path('app/previews/*.json')) ?: [];
+        $expiredBefore = time() - 6 * 3600;
+
+        foreach ($metaFiles as $metaFile) {
+            if (@filemtime($metaFile) >= $expiredBefore) {
+                continue;
+            }
+
+            $token = basename($metaFile, '.json');
+            $meta = json_decode((string) @file_get_contents($metaFile), true);
+            $extension = is_array($meta) ? (string) ($meta['extension'] ?? 'webm') : 'webm';
+            $this->discardPreview($token, $extension);
+        }
+    }
+
+    private function submissionEditingClosed($assignment): bool
+    {
+        return !empty($assignment->due_date) && now()->greaterThan($assignment->due_date);
+    }
+
+    public function destroySubmission($assignmentId)
+    {
+        $assignment = \App\Models\Assignment::findOrFail($assignmentId);
+
+        $student = Student::find(Auth::id());
+        if (!$student) {
+            abort(403, 'Student account not found.');
+        }
+
+        if (!$student->classrooms()->where('class_id', $assignment->class_id)->exists()) {
+            abort(403, 'You are not enrolled in this class.');
+        }
+
+        if ($this->submissionEditingClosed($assignment)) {
+            return back()->with('warning', 'The due date for this assignment has passed, so this submission can no longer be removed.');
+        }
+
+        $submission = \App\Models\AssignmentSubmission::where('assignment_id', $assignment->assignment_id)
+            ->where('student_id', Auth::id())
+            ->firstOrFail();
+
+        $audioPath = $submission->audio_file_path;
+
+        \DB::transaction(function () use ($submission, $assignment, $audioPath) {
+            \App\Models\Score::where('assignment_id', $assignment->assignment_id)
+                ->where('user_id', Auth::id())
+                ->delete();
+            \App\Models\TajweedErrorLog::where('assignment_submission_id', $submission->id)->delete();
+            \App\Models\TeacherAiReview::where('assignment_submission_id', $submission->id)->delete();
+            $submission->delete();
+
+            if ($audioPath) {
+                $this->removeStoredAudio($audioPath);
+            }
+        });
+
+        return redirect()->route('classroom.show', $assignment->class_id)
+            ->with('success', 'Submission removed successfully.');
+    }
+
+    private function removeStoredAudio($audioPath): void
+    {
+        $audioPath = trim((string) $audioPath);
+        if ($audioPath === '') {
+            return;
+        }
+
+        \Storage::disk('public')->delete($audioPath);
+
+        // Python creates a temporary converted WAV beside uploaded WebM audio.
+        if (preg_match('/\.webm$/i', $audioPath)) {
+            \Storage::disk('public')->delete(preg_replace('/\.webm$/i', '_converted.wav', $audioPath));
+        }
+    }
+
     public function viewSubmission($assignmentId)
     {
         $assignment = \App\Models\Assignment::with('material', 'classroom')->findOrFail($assignmentId);
@@ -947,10 +1378,6 @@ class StudentController extends Controller
                 // If overall score is 0, try calculating from individual scores
                 // A genuine zero from speech recognition must stay zero; only use the
                 // acoustic fallback when no transcription was available at all.
-                $recitationBased = (bool) ($analysisResult['overall_score']['transcription_based'] ?? false);
-                if (!$recitationBased && $overallScore == 0 && ($maddScore > 0 || $noonSakinScore > 0)) {
-                    $overallScore = round(($maddScore + $noonSakinScore) / 2);
-                }
                 
                 // Use AI feedback if available, otherwise use overall_score feedback from Python
                 $feedback = '';

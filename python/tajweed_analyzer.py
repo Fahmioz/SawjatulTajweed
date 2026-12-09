@@ -126,6 +126,12 @@ class TajweedAnalyzer:
         self.expected_text = expected_text
         self.tajweed_html = tajweed_html or ''
         self._last_transcription = ''
+        # Word/token timings (seconds, global to the recording). Populated when
+        # the chosen Whisper candidate exposes token timestamps. This is what
+        # lets us measure how long a madd / harakah was actually held.
+        self.word_timings = []
+        self._timing_words = []
+        self.recitation_unit = None
         self.use_whisper = use_whisper
         self.use_openai = use_openai
         self.reference_audio_path = reference_audio_path
@@ -169,6 +175,7 @@ class TajweedAnalyzer:
         # Load Whisper model if requested
         self.whisper_model = None
         self.whisper_processor = None
+        self.whisper_tokenizer_std = None
         if self.use_whisper:
             self.load_whisper_model()
         
@@ -198,7 +205,25 @@ class TajweedAnalyzer:
             
             self.whisper_processor = WhisperProcessor.from_pretrained(model_name)
             self.whisper_model = WhisperForConditionalGeneration.from_pretrained(model_name)
-            
+
+            # The Tarteel text tokenizer trims the Whisper timestamp tokens, so
+            # token-level timing cannot be decoded from it. The model itself was
+            # trained with the standard Whisper vocabulary (its config vocab is
+            # 51865), so we load the standard tokenizer + generation config to
+            # unlock `return_token_timestamps` without changing the text ids.
+            self.whisper_tokenizer_std = None
+            try:
+                from transformers import WhisperTokenizer, GenerationConfig
+
+                self.whisper_tokenizer_std = WhisperTokenizer.from_pretrained("openai/whisper-base")
+                self.whisper_model.generation_config = GenerationConfig.from_pretrained("openai/whisper-base")
+            except Exception as tokenizer_error:
+                print(json.dumps({
+                    "status": "timestamp_tokenizer_unavailable",
+                    "error": str(tokenizer_error),
+                    "fallback": "Timing-based madd measurement disabled"
+                }), file=sys.stderr)
+
             # Use GPU if available
             device = "cuda" if torch.cuda.is_available() else "cpu"
             self.whisper_model = self.whisper_model.to(device)
@@ -264,38 +289,47 @@ class TajweedAnalyzer:
         }), file=sys.stderr)
         return self._transcribe_with_openai_api()
 
-    def _transcribe_segment(self, segment, sr):
-        """Transcribe a single audio segment with the local Whisper model."""
+    def _transcribe_segment(self, segment, sr, offset=0.0, want_timing=False):
+        """Transcribe a single audio segment with the local Whisper model.
+
+        Returns ``(text, words)``. ``words`` is a list of word timing dicts
+        (``text``, ``start``, ``end``, ``tokens``) in absolute seconds when
+        token timestamps are available, otherwise an empty list.
+        """
         try:
             import torch
 
             input_features = self.whisper_processor(
                 segment,
                 sampling_rate=sr,
-                return_tensors="pt"
-            ).input_features
+                return_tensors="pt",
+                return_attention_mask=True,
+            )
+            features = input_features.input_features
+            attention_mask = getattr(input_features, "attention_mask", None)
 
             device = next(self.whisper_model.parameters()).device
-            input_features = input_features.to(device)
+            features = features.to(device)
+            if attention_mask is not None:
+                attention_mask = attention_mask.to(device)
+
+            wants_tokens = want_timing and self.whisper_tokenizer_std is not None
 
             with torch.no_grad():
-                try:
-                    predicted_ids = self.whisper_model.generate(
-                        input_features,
-                        task='transcribe',
-                        language='ar',
-                        num_beams=3,
-                        do_sample=False,
-                    )
-                except Exception:
-                    # Older generation configs are incompatible with the
-                    # `language` argument on newer transformers; retry without
-                    # it so the model's stored Arabic decoder ids are used.
-                    predicted_ids = self.whisper_model.generate(
-                        input_features,
-                        num_beams=3,
-                        do_sample=False,
-                    )
+                predicted = self._generate_tokens(
+                    features,
+                    attention_mask,
+                    want_token_timestamps=wants_tokens,
+                )
+
+            if isinstance(predicted, dict):
+                sequences = predicted["sequences"]
+                token_timestamps = predicted.get("token_timestamps")
+                predicted_ids = sequences
+            else:
+                sequences = predicted
+                token_timestamps = None
+                predicted_ids = predicted
 
             transcription = self.whisper_processor.batch_decode(
                 predicted_ids,
@@ -303,22 +337,224 @@ class TajweedAnalyzer:
             )[0].strip()
 
             # Some Whisper/transformers versions emit decoder prompt tokens as
-            # literal text (e.g. <|ar|><|transcribe|><|notimestamps|>). Strip
-            # them so they never pollute scoring, display or AI feedback.
+            # literal text (e.g. <|ar|><|transcribe|>). Strip them so they never
+            # pollute scoring, display or AI feedback.
             transcription = re.sub(r'<\|[^|>]*\|>', '', transcription).strip()
 
             # Muqatta'at-heavy verses benefit from lexical canonicalization.
             if transcription and self.has_muqattaat:
                 transcription = self.normalize_muqattaat_text(transcription)
 
-            return transcription if transcription else None
+            words = []
+            if wants_tokens and token_timestamps is not None:
+                words = self._build_word_timings(
+                    sequences[0].tolist(),
+                    token_timestamps[0].tolist(),
+                    offset,
+                    offset + (len(segment) / float(sr)),
+                )
+
+            return (transcription if transcription else None), words
 
         except Exception as e:
             print(json.dumps({
                 "status": "transcription_segment_failed",
                 "error": str(e)
             }), file=sys.stderr)
+            return None, []
+
+    def _generate_tokens(self, features, attention_mask, want_token_timestamps=False):
+        """Call the model with the best argument set available for this version."""
+        base_kwargs = {}
+        if attention_mask is not None:
+            base_kwargs["attention_mask"] = attention_mask
+
+        if want_token_timestamps:
+            try:
+                return self.whisper_model.generate(
+                    features,
+                    num_beams=1,
+                    do_sample=False,
+                    language='ar',
+                    task='transcribe',
+                    return_timestamps=True,
+                    return_segments=True,
+                    return_token_timestamps=True,
+                    **base_kwargs,
+                )
+            except Exception as timing_error:
+                print(json.dumps({
+                    "status": "token_timestamps_failed",
+                    "error": str(timing_error),
+                    "fallback": "Plain transcription without timing"
+                }), file=sys.stderr)
+
+        try:
+            return self.whisper_model.generate(
+                features,
+                num_beams=3,
+                do_sample=False,
+                **base_kwargs,
+            )
+        except Exception:
+            # Older generation configs are incompatible with the `language`
+            # argument on newer transformers; retry without it.
+            return self.whisper_model.generate(
+                features,
+                num_beams=3,
+                do_sample=False,
+            )
+
+    def _build_word_timings(self, token_ids, token_times, offset, segment_end):
+        """Group decoder tokens into words using leading-space boundaries.
+
+        Whisper emits Arabic letters and diacritics as separate tokens (often
+        with single leading spaces marking a new word), each carrying a
+        timestamp. Word durations and per-letter gaps let us measure how long a
+        vowel/madd was actually held.
+        """
+        tokenizer = self.whisper_tokenizer_std
+        if tokenizer is None:
+            return []
+
+        words = []
+        current = None
+        for token_id, token_time in zip(token_ids, token_times):
+            piece = tokenizer.convert_ids_to_tokens(int(token_id))
+            if piece is None:
+                continue
+            piece = str(piece)
+            if piece.startswith('<|') or piece.strip() == '':
+                continue
+            try:
+                text_piece = tokenizer.decode([int(token_id)], skip_special_tokens=True)
+            except Exception:
+                text_piece = ''
+            if not text_piece:
+                continue
+
+            is_new_word = bool(text_piece[:1].isspace()) or current is None
+            if is_new_word:
+                if current and current['tokens']:
+                    words.append(current)
+                current = {
+                    'tokens': [],
+                    'start': float(token_time) + offset,
+                }
+            current['tokens'].append({
+                'text': text_piece,
+                'start': float(token_time) + offset,
+            })
+
+        if current and current['tokens']:
+            words.append(current)
+
+        for index, word in enumerate(words):
+            word['text'] = ''.join(t['text'] for t in word['tokens']).strip()
+            if not word['text']:
+                word['end'] = word['start']
+                continue
+            if index + 1 < len(words):
+                word['end'] = words[index + 1]['start']
+            else:
+                word['end'] = min(segment_end, word['start'] + 2.5)
+
+        return [w for w in words if w.get('text')]
+
+    def _transcribe_silence_segments(self):
+        """Transcribe pause-separated speech and merge it in recitation order.
+
+        Quran recitations often pause between verses.  Feeding the whole short
+        recording as one generation can make Whisper stop after an inner verse;
+        pause-separated segments give it a cleaner acoustic unit per verse.
+
+        Returns ``(text, words)`` where ``words`` carries absolute timings.
+        """
+        try:
+            intervals = librosa.effects.split(self.y, top_db=35)
+        except Exception as e:
+            print(json.dumps({
+                "status": "silence_segmentation_failed",
+                "error": str(e),
+                "fallback": "Whole-audio transcription"
+            }), file=sys.stderr)
+            return None, []
+
+        if len(intervals) < 2:
+            return None, []
+
+        sr = self.sr
+        merged = []
+        merge_gap_samples = int(0.45 * sr)
+        for interval in intervals:
+            start = int(interval[0])
+            end = int(interval[1])
+            if merged and start - merged[-1][1] <= merge_gap_samples:
+                merged[-1][1] = end
+            else:
+                merged.append([start, end])
+
+        pad = int(0.15 * sr)
+        total = len(self.y)
+        pieces = []
+        words = []
+        for start, end in merged:
+            seg_start = max(0, start - pad)
+            seg_end = min(total, end + pad)
+            segment = self.y[seg_start:seg_end]
+            if len(segment) == 0:
+                continue
+            transcription, seg_words = self._transcribe_segment(
+                segment, sr, offset=(seg_start / float(sr)), want_timing=True
+            )
+            if transcription:
+                pieces.append(transcription)
+                words.extend(seg_words)
+
+        return (' '.join(pieces) if pieces else None), words
+
+    def _best_transcription_candidate(self, candidates):
+        """Choose the candidate that best matches the expected text.
+
+        ``candidates`` is a list of dicts with ``text`` and ``words``. The
+        winning candidate's word timings are stored so acoustic measurements use
+        the same transcript that is shown and scored.
+        """
+        unique = []
+        seen = set()
+        for candidate in candidates:
+            if not candidate:
+                continue
+            text = (candidate.get('text') or '').strip()
+            if not text:
+                continue
+            key = text
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append({
+                'text': text,
+                'words': candidate.get('words') or [],
+            })
+
+        if not unique:
             return None
+        if len(unique) == 1:
+            self._timing_words = unique[0]['words']
+            return unique[0]['text']
+        if not self.expected_text:
+            self._timing_words = unique[0]['words']
+            return unique[0]['text']
+
+        def score(candidate):
+            try:
+                return self.calculate_word_accuracy(candidate['text'], self.expected_text)[1]
+            except Exception:
+                return 0.0
+
+        best = max(unique, key=score)
+        self._timing_words = best['words']
+        return best['text']
 
     def _transcribe_local_whisper(self):
         """Transcribe using the locally loaded Tarteel Whisper model."""
@@ -334,22 +570,39 @@ class TajweedAnalyzer:
             overlap = int(0.5 * sr)  # small overlap so words aren't cut mid-way
 
             if self.duration <= chunk_sec:
-                return self._transcribe_segment(self.y, sr)
+                full_text, full_words = self._transcribe_segment(
+                    self.y, sr, offset=0.0, want_timing=True
+                )
+                paused_text, paused_words = self._transcribe_silence_segments()
+                # `_transcribe_silence_segments` returns None when no useful
+                # internal pauses exist; retain the original whole-audio path.
+                if paused_text:
+                    return self._best_transcription_candidate([
+                        {'text': paused_text, 'words': paused_words},
+                        {'text': full_text, 'words': full_words},
+                    ])
+                self._timing_words = full_words
+                return full_text
 
             chunks = []
+            chunk_words = []
             start = 0
             total = len(self.y)
             while start < total:
                 seg_start = max(0, start - overlap)
                 seg_end = min(start + step, total)
                 seg = self.y[seg_start:seg_end]
-                text = self._transcribe_segment(seg, sr)
+                text, words = self._transcribe_segment(
+                    seg, sr, offset=(seg_start / float(sr)), want_timing=True
+                )
                 if text:
                     chunks.append(text)
+                    chunk_words.extend(words)
                 if seg_end >= total:
                     break
                 start = seg_end
 
+            self._timing_words = chunk_words
             return ' '.join(chunks) if chunks else None
 
         except Exception as e:
@@ -632,6 +885,7 @@ class TajweedAnalyzer:
 
         # Quranic Uthmani letters whose rendered shape differs from the spoken/
         # ASR orthography. Convert these BEFORE removing diacritic marks.
+        text = text.replace('ع\u064e\u0640\u0670', 'ع\u064eا')  # العَـٰلَم
         text = text.replace('\u0649\u0670', 'ا').replace('\u064a\u0670', 'ا')  # ىٰ / يٰ
         text = text.replace('\u0649\u0653', 'آ').replace('\u064a\u0653', 'آ')
         text = text.replace('\u0649\u0654', 'ا').replace('\u064a\u0654', 'ا')
@@ -677,10 +931,51 @@ class TajweedAnalyzer:
         if not t_words or not e_words:
             return 0.0, 0.0
 
-        word_matcher = SequenceMatcher(None, e_words, t_words, autojunk=False)
-        word_ratio = word_matcher.ratio()
-        matched_words = sum(block.size for block in word_matcher.get_matching_blocks())
-        exact_recall = matched_words / len(e_words)
+        # Order-aware alignment that gives partial credit to near-miss words.
+        # Whisper reliably confuses a few similar Arabic letters (DAL/JEEM,
+        # DAL/KAF, seen/saad). Treating those as total misses makes a correct
+        # recitation look wrong, so a close word earns most of a match while a
+        # genuinely different word earns nothing.
+        def word_credit(expected_word, heard_word):
+            if expected_word == heard_word:
+                return 1.0
+
+            ratio = SequenceMatcher(None, expected_word, heard_word, autojunk=False).ratio()
+            if ratio < 0.55:
+                return 0.0
+            if ratio >= 0.80:
+                return 0.90
+            return 0.55 + (ratio - 0.55) * 0.60
+
+        n_words = len(e_words)
+        m_words = len(t_words)
+        dp = [[0.0] * (m_words + 1) for _ in range(n_words + 1)]
+
+        for i in range(1, n_words + 1):
+            expected_word = e_words[i - 1]
+            for j in range(1, m_words + 1):
+                credit = word_credit(expected_word, t_words[j - 1])
+                best = max(dp[i - 1][j], dp[i][j - 1])
+                if credit > 0:
+                    best = max(best, dp[i - 1][j - 1] + credit)
+                dp[i][j] = best
+
+        aligned_credit = dp[n_words][m_words]
+
+        heard_counts = {}
+        for heard_word in t_words:
+            heard_counts[heard_word] = heard_counts.get(heard_word, 0) + 1
+        exact_words = 0
+        for expected_word in e_words:
+            if heard_counts.get(expected_word, 0) > 0:
+                heard_counts[expected_word] -= 1
+                exact_words += 1
+        exact_recall = exact_words / n_words
+
+        # F1-style normalization keeps extra/repeated words from inflating the
+        # score while still rewarding correct words in the right order.
+        word_ratio = (2.0 * aligned_credit) / (n_words + m_words)
+        word_ratio = max(0.0, min(1.0, word_ratio))
 
         # Compact comparison tolerates Whisper splitting/merging a word while
         # still being order-aware, so it cannot inflate a wrong recitation.
@@ -701,20 +996,26 @@ class TajweedAnalyzer:
         """Check if expected text contains Madd rules."""
         if not self.expected_text and not self.tajweed_html:
             return False
-        # Primary: tajweed markup explicitly tags Madd with madda_* classes.
-        if 'madda_' in self.tajweed_html:
-            return True
-        # Fallback: Madd letters ا (alif), و (waw), ي (ya)
-        madd_letters = ['ا', 'و', 'ي', 'آ', 'ى']
-        return any(letter in self.expected_text for letter in madd_letters)
+        # When QuranCDN provides Tajweed markup, it is authoritative: use the
+        # explicit madda_* tags and do not guess from raw letters.
+        if self.tajweed_html:
+            return 'madda_' in self.tajweed_html
+        # Fallback (no markup): a short vowel followed by a long-vowel letter,
+        # or a dagger alif (ـٰ). Merely containing ا/و/ي is not a Madd; almost
+        # every Arabic word contains one, which produced false positives.
+        patterns = [
+            r'[\u064E\u064F\u0650][اويآى](?![\u064B-\u065F])',
+            r'[\u0640]?\u0670',
+        ]
+        return any(re.search(pattern, self.expected_text) for pattern in patterns)
     
     def detect_idgham_bila_in_text(self):
         """Check if text has Idgham Bila Ghunnah (Noon Sakin/Tanween followed by ر or ل)."""
         if not self.expected_text and not self.tajweed_html:
             return False
-        # Primary: tajweed markup tags it idgham_wo_ghunnah / idgham_no_ghunnah.
-        if 'idgham_wo_ghunnah' in self.tajweed_html or 'idgham_no_ghunnah' in self.tajweed_html:
-            return True
+        # Trust QuranCDN's Tajweed markup when it is available.
+        if self.tajweed_html:
+            return 'idgham_wo_ghunnah' in self.tajweed_html or 'idgham_no_ghunnah' in self.tajweed_html
         # Fallback regex: allow intervening ا/ى after tanween (e.g. غَفُورًا رَّحِيمًا).
         patterns = [
             r'نْ\s*[رل]',
@@ -728,9 +1029,9 @@ class TajweedAnalyzer:
         """Check if text has Idgham Bi Ghunnah (Noon Sakin/Tanween followed by و م ن ي)."""
         if not self.expected_text and not self.tajweed_html:
             return False
-        # Primary: tajweed markup tags it idgham_ghunnah / idgham_bi_ghunnah.
-        if 'idgham_ghunnah' in self.tajweed_html or 'idgham_bi_ghunnah' in self.tajweed_html:
-            return True
+        # Trust QuranCDN's Tajweed markup when it is available.
+        if self.tajweed_html:
+            return 'idgham_ghunnah' in self.tajweed_html or 'idgham_bi_ghunnah' in self.tajweed_html
         # Fallback regex: allow intervening ا/ى after tanween (e.g. هُدًى مِّن).
         patterns = [
             r'نْ\s*[ومني]',
@@ -744,6 +1045,8 @@ class TajweedAnalyzer:
     def _norm_token(self, s):
         """Light letter-only normalization for matching (diacritics stripped)."""
         s = (s or '')
+        # العَـٰلَم: the superscript alif after عَ represents a long alif.
+        s = s.replace('ع\u064e\u0640\u0670', 'ع\u064eا')
         s = re.sub(r'[\u064B-\u065F\u0670\u06D6-\u06ED]', '', s)
         s = s.replace('ـ', '')
         s = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
@@ -755,6 +1058,168 @@ class TajweedAnalyzer:
     def _compact_norm(self, s):
         """Normalize and remove all spaces for substring matching."""
         return re.sub(r'\s+', '', self._norm_token(s))
+
+    # Letters that can carry a madd (elongation) in the Uthmani script.
+    _MADD_LETTERS = ('ا', 'و', 'ي', 'ى', 'آ', 'أ', 'إ')
+    _SHORT_VOWELS = ('\u064E', '\u064F', '\u0650')  # fatha, damma, kasra
+
+    def _timing_unit(self):
+        """Estimate the reciter's short-vowel unit (seconds) from token gaps.
+
+        This is the recitation's own "one harakah" length, used to convert a
+        measured vowel/madd duration into approximate counts.
+        """
+        try:
+            if self.recitation_unit is not None:
+                return self.recitation_unit
+
+            gaps = []
+            for word in self._timing_words or []:
+                tokens = word.get('tokens') or []
+                for previous, current in zip(tokens, tokens[1:]):
+                    gap = float(current.get('start', 0.0)) - float(previous.get('start', 0.0))
+                    if 0.02 < gap <= 0.6:
+                        gaps.append(gap)
+
+            if len(gaps) < 4:
+                return None
+
+            gaps.sort()
+            self.recitation_unit = gaps[len(gaps) // 2]
+            return self.recitation_unit
+        except Exception:
+            return None
+
+    def _madd_events_for_word(self, word):
+        """Find vowel-elongation events inside a timed word.
+
+        Each event is a madd letter whose onset is delayed relative to the short
+        vowel that precedes it; the delay is the measured elongation duration.
+        """
+        events = []
+        tokens = word.get('tokens') or []
+        for index in range(1, len(tokens)):
+            current = (tokens[index].get('text') or '').strip()
+            previous = (tokens[index - 1].get('text') or '').strip()
+            if not current or not previous:
+                continue
+            if current[0] not in self._MADD_LETTERS:
+                continue
+            # Only treat it as madd when it follows a short vowel (or a token
+            # that carries one); word-initial alif/hamza is not a madd.
+            if not any(v in previous for v in self._SHORT_VOWELS):
+                continue
+            duration = float(tokens[index].get('start', 0.0)) - float(tokens[index - 1].get('start', 0.0))
+            if duration <= 0:
+                continue
+            events.append({
+                'letter': current[0],
+                'duration': round(duration, 3),
+                'start': round(float(tokens[index - 1].get('start', 0.0)), 3),
+                'end': round(float(tokens[index].get('start', 0.0)), 3),
+            })
+        return events
+
+    def _match_heard_word(self, phrase, used=None):
+        """Find the timed heard word that best matches an expected phrase."""
+        target = self._compact_norm(phrase)
+        if not target:
+            return None
+
+        import difflib
+
+        best_word = None
+        best_score = 0.0
+        best_index = None
+        for index, word in enumerate(self._timing_words or []):
+            if used is not None and index in used:
+                continue
+            candidate = self._compact_norm(word.get('text') or '')
+            if not candidate:
+                continue
+            if candidate == target:
+                score = 1.0
+            elif target in candidate or candidate in target:
+                score = min(len(target), len(candidate)) / float(max(len(target), len(candidate)))
+            else:
+                score = difflib.SequenceMatcher(None, target, candidate).ratio()
+            if score > best_score:
+                best_score = score
+                best_word = word
+                best_index = index
+
+        if best_word is not None and best_score >= 0.72:
+            if used is not None and best_index is not None:
+                used.add(best_index)
+            return best_word
+        return None
+
+    def _detect_harakah_over_elongation(self):
+        """Flag short vowels that were held far longer than the reciter's unit.
+
+        This catches an intentionally over-long harakah even when it is not on a
+        madd letter.
+        """
+        unit = self._timing_unit()
+        if not unit:
+            return []
+
+        threshold = max(0.55, unit * 4.0)
+        findings = []
+        for word in self._timing_words or []:
+            tokens = word.get('tokens') or []
+            for index in range(1, len(tokens)):
+                previous = (tokens[index - 1].get('text') or '').strip()
+                current = (tokens[index].get('text') or '').strip()
+                if not previous or not current:
+                    continue
+                # Madd letters are measured separately.
+                if current[0] in self._MADD_LETTERS:
+                    continue
+                duration = float(tokens[index].get('start', 0.0)) - float(tokens[index - 1].get('start', 0.0))
+                if duration > threshold:
+                    findings.append({
+                        'word': word.get('text', ''),
+                        'between': previous + ' → ' + current,
+                        'duration': round(duration, 3),
+                        'counts': round(duration / unit, 1) if unit else None,
+                    })
+        return findings
+
+    def _timing_madd_report(self, phrases):
+        """Build an acoustic report of how long each expected madd was held."""
+        unit = self._timing_unit()
+        report = {
+            'available': bool(self._timing_words) and unit is not None,
+            'unit': round(unit, 3) if unit else None,
+            'events': [],
+            'over_elongations': [],
+        }
+        if not self._timing_words:
+            return report
+
+        used = set()
+        for phrase in phrases:
+            word = self._match_heard_word(phrase, used)
+            if not word:
+                continue
+            events = self._madd_events_for_word(word)
+            if not events:
+                continue
+            event = max(events, key=lambda item: item['duration'])
+            counts = (event['duration'] / unit) if unit else None
+            report['events'].append({
+                'phrase': phrase,
+                'word': word.get('text', ''),
+                'letter': event['letter'],
+                'duration': event['duration'],
+                'counts': round(counts, 1) if counts is not None else None,
+                'start': event['start'],
+                'end': event['end'],
+            })
+
+        report['over_elongations'] = self._detect_harakah_over_elongation()
+        return report
 
     def _occurrence_phrase(self, span_text):
         """Expand an occurrence span into its full expected word/phrase."""
@@ -898,12 +1363,11 @@ class TajweedAnalyzer:
         return fallback
 
     def _greedy_match_end(self, tokens, exp_words, start):
-        """Greedily match exp_words in tokens from start; return index after last matched token."""
+        """Return the end only when every expected word in a verse was matched."""
         if not exp_words:
             return start
         idx = start
         last = start
-        skipped = 0
         for w in exp_words:
             if not w:
                 continue
@@ -915,10 +1379,7 @@ class TajweedAnalyzer:
                     found = True
                     break
             if not found:
-                skipped += 1
-                idx = min(len(tokens), idx + 1)
-                if skipped > max(3, len(exp_words)):
-                    return None
+                return None
         return last if last > start else None
 
     def _align_ayah_boundaries(self, transcription):
@@ -953,32 +1414,25 @@ class TajweedAnalyzer:
         results = {
             'total_elongations': 0,
             'correct_elongations': 0,
+            'incorrect': 0,
+            'not_verified': 0,
             'issues': [],
             'percentage': 0,
             'details': [],
-            'rule_applicable': self.has_madd
+            'rule_applicable': self.has_madd,
+            'detector_status': 'not_verified',
+            'evidence': 'Server Whisper/acoustic analysis is not the calibrated Quran Lab engine.'
         }
 
         if not self.has_madd:
-            results['percentage'] = 100
-            results['details'].append({'note': 'Not present in this verse'})
+            results['details'].append({'status': 'not_applicable', 'note': 'Madd is not present in this passage.'})
             return results
-
-        phrases = self._rule_occurrence_phrases(
-            ['madda_normal', 'madda_permissible', 'madda_obligatory', 'madda_prolonged', 'madda_necessary'],
-            r'[\u064E\u064F\u0650][اويآى]'
-        )
-        if not self._last_transcription:
-            results['total_elongations'] = len(phrases)
-            results['percentage'] = 100
-            results['details'].append({'note': 'No recitation transcription available - assumed acceptable'})
-            return results
-        total, correct, details, issues = self._verify_occurrences(phrases)
-        results['total_elongations'] = total
-        results['correct_elongations'] = correct
-        results['details'] = details
-        results['issues'] = issues
-        results['percentage'] = round((correct / total) * 100, 2) if total else 0
+        results['details'].append({
+            'status': 'not_verified',
+            'note': 'Madd occurrences require a calibrated on-device Quran Lab engine check.'
+        })
+        results['not_verified'] = 1
+        results['total_elongations'] = 1
         return results
 
     def analyze_idgham_bila_ghunnah(self):
@@ -989,32 +1443,25 @@ class TajweedAnalyzer:
         results = {
             'total_occurrences': 0,
             'correct_pronunciation': 0,
+            'incorrect': 0,
+            'not_verified': 0,
             'issues': [],
             'percentage': 0,
             'details': [],
-            'rule_applicable': self.has_idgham_bila
+            'rule_applicable': self.has_idgham_bila,
+            'detector_status': 'not_verified',
+            'evidence': 'Server Whisper/transcript matching is not the calibrated Quran Lab engine.'
         }
 
         if not self.has_idgham_bila:
-            results['percentage'] = 100
-            results['details'].append({'note': 'Not present in this verse'})
+            results['details'].append({'status': 'not_applicable', 'note': 'Idgham Bila Ghunnah is not present in this passage.'})
             return results
-
-        phrases = self._rule_occurrence_phrases(
-            ['idgham_wo_ghunnah', 'idgham_no_ghunnah'],
-            r'[\u064B\u064C\u064D](?:[\u064B-\u065F\u0670\u06D6-\u06ED\u0627\u0649\s]*)[\u0631\u0644]'
-        )
-        if not self._last_transcription:
-            results['total_occurrences'] = len(phrases)
-            results['percentage'] = 100
-            results['details'].append({'note': 'No recitation transcription available - assumed acceptable'})
-            return results
-        total, correct, details, issues = self._verify_occurrences(phrases)
-        results['total_occurrences'] = total
-        results['correct_pronunciation'] = correct
-        results['details'] = details
-        results['issues'] = issues
-        results['percentage'] = round((correct / total) * 100, 2) if total else 0
+        results['total_occurrences'] = 1
+        results['not_verified'] = 1
+        results['details'].append({
+            'status': 'not_verified',
+            'note': 'Idgham Bila Ghunnah requires a calibrated on-device Quran Lab engine check.'
+        })
         return results
 
     def analyze_idgham_bi_ghunnah(self):
@@ -1025,32 +1472,25 @@ class TajweedAnalyzer:
         results = {
             'total_occurrences': 0,
             'correct_pronunciation': 0,
+            'incorrect': 0,
+            'not_verified': 0,
             'issues': [],
             'percentage': 0,
             'details': [],
-            'rule_applicable': self.has_idgham_bi
+            'rule_applicable': self.has_idgham_bi,
+            'detector_status': 'not_verified',
+            'evidence': 'Server Whisper/transcript matching is not the calibrated Quran Lab engine.'
         }
 
         if not self.has_idgham_bi:
-            results['percentage'] = 100
-            results['details'].append({'note': 'Not present in this verse'})
+            results['details'].append({'status': 'not_applicable', 'note': 'Idgham Bi Ghunnah is not present in this passage.'})
             return results
-
-        phrases = self._rule_occurrence_phrases(
-            ['idgham_ghunnah', 'idgham_bi_ghunnah'],
-            r'[\u064B\u064C\u064D](?:[\u064B-\u065F\u0670\u06D6-\u06ED\u0627\u0649\s]*)[\u0648\u0645\u0646\u064a]'
-        )
-        if not self._last_transcription:
-            results['total_occurrences'] = len(phrases)
-            results['percentage'] = 100
-            results['details'].append({'note': 'No recitation transcription available - assumed acceptable'})
-            return results
-        total, correct, details, issues = self._verify_occurrences(phrases)
-        results['total_occurrences'] = total
-        results['correct_pronunciation'] = correct
-        results['details'] = details
-        results['issues'] = issues
-        results['percentage'] = round((correct / total) * 100, 2) if total else 0
+        results['total_occurrences'] = 1
+        results['not_verified'] = 1
+        results['details'].append({
+            'status': 'not_verified',
+            'note': 'Idgham Bi Ghunnah requires a calibrated on-device Quran Lab engine check.'
+        })
         return results
 
     def get_rule_feedback_contexts(self, analysis_results):
@@ -1074,6 +1514,56 @@ class TajweedAnalyzer:
             })
 
         return contexts
+
+    def filter_feedback_by_reference_availability(self, feedback_obj):
+        """Remove unsupported pitch/tempo/reference claims when no reference was measured."""
+        if not isinstance(feedback_obj, dict):
+            return feedback_obj
+
+        reference_keywords = [
+            'pitch', 'tempo', 'rhythm', 'rhythmic', 'pacing', 'melody', 'melodic',
+            'reference audio', 'reference recitation', 'reference matching', 'reference similarity',
+            'tone matching', 'musical tone', 'professional reciter', 'master reciter',
+            'murattal', 'murottal', 'qari', 'qari recitation', 'sheikh alafasy',
+        ]
+
+        def mentions_unavailable_reference(text):
+            lower = str(text or '').lower()
+            return any(keyword in lower for keyword in reference_keywords)
+
+        def clean_text(text):
+            value = str(text or '').strip()
+            if not value:
+                return ''
+            sentences = re.split(r'(?<=[.!?])\s+', value)
+            return ' '.join(s for s in sentences if not mentions_unavailable_reference(s)).strip()
+
+        summary = clean_text(feedback_obj.get('summary', ''))
+        feedback_obj['summary'] = summary or 'Checked recitation accuracy and applicable Tajweed rules are shown; no reference recitation was provided.'
+
+        strengths = feedback_obj.get('strengths', [])
+        if isinstance(strengths, list):
+            feedback_obj['strengths'] = [s for s in strengths if not mentions_unavailable_reference(s)]
+
+        improvements = feedback_obj.get('improvements', [])
+        if isinstance(improvements, list):
+            filtered = []
+            for item in improvements:
+                if isinstance(item, dict):
+                    issue = item.get('issue', '')
+                    suggestion = item.get('suggestion', '')
+                    if mentions_unavailable_reference(issue) or mentions_unavailable_reference(suggestion):
+                        continue
+                elif mentions_unavailable_reference(item):
+                    continue
+                filtered.append(item)
+            feedback_obj['improvements'] = filtered
+
+        next_steps = feedback_obj.get('next_steps', '')
+        if isinstance(next_steps, str) and mentions_unavailable_reference(next_steps):
+            feedback_obj['next_steps'] = 'Focus on pronunciation accuracy and checked Tajweed rules; practice the verse slowly and clearly.'
+
+        return feedback_obj
 
     def filter_feedback_by_applicability(self, feedback_obj, rule_contexts):
         """Remove improvement/strength entries that refer to rules not present in the verse."""
@@ -1154,9 +1644,22 @@ class TajweedAnalyzer:
                 else (word_accuracy if word_accuracy is not None else 0.0)
             word_accuracy_display = word_accuracy if word_accuracy is not None else text_accuracy
             
-            # Get reference comparison if available
+            # Get reference comparison if available. Missing reference audio is
+            # not the same as measured 0% similarity.
             ref_comparison = analysis_results.get('reference_comparison') or {}
-            ref_similarity = ref_comparison.get('overall_similarity', 0) if ref_comparison else 0
+            has_reference = bool(ref_comparison and ref_comparison.get('overall_similarity') is not None)
+            ref_similarity = float(ref_comparison.get('overall_similarity', 0)) if has_reference else 0.0
+
+            if has_reference:
+                reference_summary = f"""Reference Audio Comparison:
+- Overall Similarity: {ref_similarity:.1f}%
+- Pitch Match: {float(ref_comparison.get('pitch_similarity', 0) or 0):.1f}%
+- Tempo Match: {float(ref_comparison.get('tempo_similarity', 0) or 0):.1f}%"""
+                reference_guidance = '- If reference similarity < 50%, mention pitch/rhythm issues'
+            else:
+                reference_summary = """Reference Audio Comparison:
+- No reference recitation was provided; reference matching was not measured."""
+                reference_guidance = '- No reference recitation was provided; DO NOT comment on pitch, tempo, rhythm, pacing, melody, reference matching, reference similarity, or reference audio.'
 
             tajweed_lines = []
             for rule in applicable_rules:
@@ -1182,10 +1685,7 @@ Student's Transcription: {transcription}
 Pronunciation Accuracy: {text_accuracy:.1f}%
 Word Accuracy: {word_accuracy_display:.1f}%
 
-Reference Audio Comparison:
-- Overall Similarity: {ref_similarity:.1f}%
-- Pitch Match: {ref_comparison.get('pitch_similarity', 0):.1f}%
-- Tempo Match: {ref_comparison.get('tempo_similarity', 0):.1f}%
+{reference_summary}
 
 Tajweed Rules Analysis:
 {tajweed_summary}
@@ -1199,10 +1699,12 @@ IMPORTANT GUIDELINES:
 - If pronunciation/word accuracy < 50%, flag MAJOR pronunciation/articulation errors
 - If pronunciation/word accuracy is 50-70%, note moderate pronunciation issues
 - If pronunciation/word accuracy > 70%, acknowledge correct articulation as a strength
-- If reference similarity < 50%, mention pitch/rhythm issues
+{reference_guidance}
 - If Tajweed scores are low, explain WHICH rules need work and WHY
-- Be specific about what letters/sounds are mispronounced
-- If transcription doesn't match expected text, identify the incorrect words
+- Speech recognition is NOT perfect. A difference between the expected text and the transcription can be a recognition error, not a recitation error.
+- When a transcribed word is close to the expected word (for example one similar letter differs, such as DAL heard as JEEM or KAF), say the recognizer may have misheard it; do NOT confidently claim the student mispronounced it.
+- Only describe a clear pronunciation error when the transcription difference is not a plausible near-miss.
+- If transcription doesn't match expected text, identify the words the recognizer heard and compare them with the expected words.
 - Do NOT give improvement points for rules labeled "Not present in this verse"
 
 Provide feedback in this EXACT JSON format:
@@ -1222,7 +1724,7 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
             response = client.chat.completions.create(
                 model=os.environ.get('OPENAI_MODEL', 'gpt-4o'),
                 messages=[
-                    {"role": "system", "content": "You are an expert Quran Tajweed teacher. You MUST respond with valid JSON only, no other text. Base feedback strictly on the provided transcription and metrics; never assume words the student did not say."},
+                    {"role": "system", "content": "You are an expert Quran Tajweed teacher. You MUST respond with valid JSON only, no other text. Base feedback strictly on the provided transcription and metrics; never assume words the student did not say. Speech recognition can mishear similar Arabic letters, so treat close word matches as possible recognition errors rather than definite pronunciation mistakes."},
                     {"role": "user", "content": prompt}
                 ],
                 max_tokens=500,
@@ -1242,6 +1744,8 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
             try:
                 feedback_obj = json.loads(feedback_text)
                 feedback_obj = self.filter_feedback_by_applicability(feedback_obj, rule_contexts)
+                if not has_reference:
+                    feedback_obj = self.filter_feedback_by_reference_availability(feedback_obj)
                 print(json.dumps({
                     "status": "openai_success",
                     "model": response.model,
@@ -1261,7 +1765,10 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
                     "improvements": [],
                     "next_steps": ""
                 }
-                return self.filter_feedback_by_applicability(fallback_feedback, rule_contexts)
+                fallback_feedback = self.filter_feedback_by_applicability(fallback_feedback, rule_contexts)
+                if not has_reference:
+                    fallback_feedback = self.filter_feedback_by_reference_availability(fallback_feedback)
+                return fallback_feedback
             
         except Exception as e:
             error_str = str(e)
@@ -1529,11 +2036,13 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
                 'is_silent': True,
                 'whisper_transcription': None,
                 'expected_text': self.expected_text,
-                'madd_analysis': {'percentage': 0, 'issues': [], 'details': []},
-                'idgham_bila_ghunnah_analysis': {'percentage': 0, 'issues': [], 'details': []},
-                'idgham_bi_ghunnah_analysis': {'percentage': 0, 'issues': [], 'details': []},
+                'madd_analysis': {'percentage': 0, 'issues': [], 'details': [{'status': 'not_verified'}], 'rule_applicable': False, 'detector_status': 'not_verified'},
+                'idgham_bila_ghunnah_analysis': {'percentage': 0, 'issues': [], 'details': [{'status': 'not_verified'}], 'rule_applicable': False, 'detector_status': 'not_verified'},
+                'idgham_bi_ghunnah_analysis': {'percentage': 0, 'issues': [], 'details': [{'status': 'not_verified'}], 'rule_applicable': False, 'detector_status': 'not_verified'},
                 'overall_score': {
                     'score': 0,
+                    'weighted_score': 0,
+                    'tajweed_rules_score': None,
                     'grade': 'No Submission',
                     'feedback': 'No audio was detected in the recording. Please try again with a working microphone.'
                 },
@@ -1595,6 +2104,14 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
         madd['rule_feedback'] = rule_feedbacks['madd_analysis']
         idgham_bila['rule_feedback'] = rule_feedbacks['idgham_bila_ghunnah_analysis']
         idgham_bi['rule_feedback'] = rule_feedbacks['idgham_bi_ghunnah_analysis']
+
+        # Do not describe an absent rule as "100% perfect" in downstream views.
+        if not madd.get('rule_applicable'):
+            madd['rule_feedback'] = 'Madd is not present in this passage.'
+        if not idgham_bila.get('rule_applicable'):
+            idgham_bila['rule_feedback'] = 'Idgham Bila Ghunnah is not present in this passage.'
+        if not idgham_bi.get('rule_applicable'):
+            idgham_bi['rule_feedback'] = 'Idgham Bi Ghunnah is not present in this passage.'
         
         # Compare with reference audio if provided
         reference_comparison = None
@@ -1637,18 +2154,7 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
         return results
     
     def calculate_overall_score(self, madd, idgham_bila, idgham_bi, transcription=None, ref_comparison=None):
-        """Calculate overall score with Tajweed as the primary factor."""
-        scores = []
-        
-        # Add Tajweed rule scores
-        if self.has_madd:
-            scores.append(madd['percentage'])
-        if self.has_idgham_bila:
-            scores.append(idgham_bila['percentage'])
-        if self.has_idgham_bi:
-            scores.append(idgham_bi['percentage'])
-        
-        tajweed_score = (sum(scores) / len(scores)) if scores else None
+        """Calculate a transcription/reference score without unverified Tajweed judgments."""
 
         # Speech recognition (Whisper) is the source of truth for the grade.
         # Missing, extra, repeated or out-of-order words all reduce this value.
@@ -1671,8 +2177,6 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
                 reference_similarity = None
 
         components = [('recitation_accuracy', recitation_accuracy, 0.80)]
-        if tajweed_score is not None:
-            components.append(('tajweed_rules_score', tajweed_score, 0.15))
         if reference_similarity is not None:
             components.append(('reference_similarity', reference_similarity, 0.05))
 
@@ -1689,6 +2193,7 @@ Be honest, specific, and constructive. Students need ACCURATE feedback to improv
         return {
             'score': round(final_score, 2),
             'weighted_score': round(weighted_score, 2),
+            'tajweed_rules_score': None,
             'recitation_accuracy': round(recitation_accuracy, 2),
             'pronunciation_accuracy': round(recitation_accuracy, 2),
             'word_accuracy': round(word_accuracy, 2),

@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Models\AssignmentSubmission;
 use App\Models\Assignment;
-use App\Models\Score;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
@@ -44,94 +43,11 @@ class ProcessSubmissionAudio implements ShouldQueue
             if ($submission->audio_file_path) {
                 try {
                     Log::info('Starting Python analysis (Whisper + Tajweed) for submission #' . $submission->id);
-                    
-                    // Python analyzer does BOTH transcription (Whisper) and Tajweed analysis
-                    $tajweedAnalysis = $this->analyzeTajweed(
-                        $submission->audio_file_path,
-                        '', // No pre-transcription needed, Python does it
-                        $assignment->surah,
-                        $assignment->start_verse,
-                        $assignment->end_verse,
-                        $assignment->reference_audio_url, // Pass stored reference audio path
-                        $assignment->expected_recitation    // Pass stored expected text (fetched at creation)
-                    );
-                    
-                    // Extract transcription from Python output
-                    $pythonTranscription = $tajweedAnalysis['whisper_transcription']
-                        ?? $tajweedAnalysis['whisper_transcription_raw']
-                        ?? $tajweedAnalysis['transcribed_text']
-                        ?? null;
 
-                    if ($pythonTranscription !== null && trim((string) $pythonTranscription) !== '') {
-                        $submission->transcription = trim((string) $pythonTranscription);
-                        Log::info('✓ Whisper transcription: ' . substr($submission->transcription, 0, 100));
-                    } else {
-                        Log::warning('No whisper transcription returned from Python analysis for submission #' . $submission->id);
-                    }
-                    
-                    // Store full Tajweed analysis
-                    $submission->tajweed_analysis = json_encode($tajweedAnalysis);
-                    $submission->save();
-                    
+                    $tajweedAnalysis = $this->analyzeStoredAudio($submission->audio_file_path, $assignment);
+                    $this->persistAnalysis($submission, $tajweedAnalysis);
+
                     Log::info('✓ Tajweed analysis completed');
-                    
-                    // Log errors to database
-                    $this->logTajweedErrors($submission, $tajweedAnalysis, 'assignment');
-                    
-                    // Create score based on analysis
-                    $overallScore = $tajweedAnalysis['overall_score']['score'] ?? 0;
-                    
-                    // Use AI feedback if available, otherwise use overall_score feedback
-                    if (isset($tajweedAnalysis['ai_feedback']['summary'])) {
-                        $feedback = $tajweedAnalysis['ai_feedback']['summary'];
-                        
-                        // Append improvements if available
-                        if (isset($tajweedAnalysis['ai_feedback']['improvements']) && 
-                            is_array($tajweedAnalysis['ai_feedback']['improvements']) && 
-                            count($tajweedAnalysis['ai_feedback']['improvements']) > 0) {
-                            $feedback .= "\n\nAreas for Improvement:\n";
-                            foreach ($tajweedAnalysis['ai_feedback']['improvements'] as $improvement) {
-                                if (is_array($improvement)) {
-                                    $issue = $improvement['issue'] ?? '';
-                                    $suggestion = $improvement['suggestion'] ?? '';
-                                    if ($issue !== '' || $suggestion !== '') {
-                                        $feedback .= "• " . trim($issue . ': ' . $suggestion, ': ') . "\n";
-                                    }
-                                } elseif (is_string($improvement) && trim($improvement) !== '') {
-                                    $feedback .= "• " . trim($improvement) . "\n";
-                                }
-                            }
-                        }
-                        
-                        // Append next steps if available
-                        if (isset($tajweedAnalysis['ai_feedback']['next_steps'])) {
-                            $feedback .= "\nNext Steps: " . $tajweedAnalysis['ai_feedback']['next_steps'];
-                        }
-                    } else {
-                        $feedback = $tajweedAnalysis['overall_score']['feedback'] ?? 'Analysis completed.';
-                    }
-                    
-                    $scoreValue = round(($overallScore / 100) * $assignment->total_marks);
-                    
-                    Log::info('Creating score: ' . $scoreValue . '/' . $assignment->total_marks);
-                    
-                    Score::updateOrCreate(
-                        [
-                            'assignment_id' => $assignment->assignment_id,
-                            'user_id' => $submission->student_id,
-                        ],
-                        [
-                            'score' => $scoreValue,
-                            'feedback' => $feedback,
-                        ]
-                    );
-                    
-                    Log::info('✓ Score created');
-                    
-                    // Mark as pending review (teacher must manually review and finalize)
-                    $submission->status = 'pending_review';
-                    $submission->save();
-                    
                 } catch (\Exception $e) {
                     Log::error('Python analysis failed: ' . $e->getMessage());
                     Log::error('Stack trace: ' . $e->getTraceAsString());
@@ -153,6 +69,53 @@ class ProcessSubmissionAudio implements ShouldQueue
         }
     }
     
+    /**
+     * Analyze an audio file that already exists on the public storage disk.
+     * Used by both the queued job and the pre-submit preview endpoint.
+     */
+    public function analyzeStoredAudio($audioPath, Assignment $assignment): array
+    {
+        return $this->analyzeTajweed(
+            $audioPath,
+            '', // No pre-transcription needed, Python does it
+            $assignment->surah,
+            $assignment->start_verse,
+            $assignment->end_verse,
+            $assignment->reference_audio_url,
+            $assignment->expected_recitation
+        );
+    }
+
+    /**
+     * Persist a completed analysis on the submission.
+     *
+     * AI feedback is stored inside tajweed_analysis, not in the `scores`
+     * table. A teacher's grade is the only thing that may create a Score, so
+     * students never see an AI estimate as if it were teacher feedback.
+     */
+    public function persistAnalysis(AssignmentSubmission $submission, array $tajweedAnalysis): void
+    {
+        $pythonTranscription = $tajweedAnalysis['whisper_transcription']
+            ?? $tajweedAnalysis['whisper_transcription_raw']
+            ?? $tajweedAnalysis['transcribed_text']
+            ?? null;
+
+        if ($pythonTranscription !== null && trim((string) $pythonTranscription) !== '') {
+            $submission->transcription = trim((string) $pythonTranscription);
+            Log::info('✓ Whisper transcription: ' . substr($submission->transcription, 0, 100));
+        } else {
+            Log::warning('No whisper transcription returned from Python analysis for submission #' . $submission->id);
+        }
+
+        // The model's `array` cast serializes it; json_encode here would
+        // double-encode it.
+        $submission->tajweed_analysis = $tajweedAnalysis;
+        $submission->status = 'pending_review';
+        $submission->save();
+
+        $this->logTajweedErrors($submission, $tajweedAnalysis, 'assignment');
+    }
+
     private function analyzeTajweed($audioPath, $transcription, $surah, $startVerse, $endVerse, $referenceAudioPath = null, $storedExpectedRecitation = null)
     {
         // Prefer a fresh clean fetch (whole words, ۝-separated) so accuracy
@@ -205,7 +168,10 @@ class ProcessSubmissionAudio implements ShouldQueue
             return '';
         }
 
-        $plain = preg_replace('/<[^>]+>/u', ' ', $html);
+        // Tajweed markup wraps individual letters *inside* words, so remove the
+        // tags without inserting a space. Replacing them with spaces split words
+        // such as ٱللَّهُ into "ٱ للَّهُ" and corrupts accuracy matching.
+        $plain = preg_replace('/<[^>]+>/u', '', $html);
         $plain = html_entity_decode($plain, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         // Remove isolated ayah-end marker digits (e.g. ٥, ١٧٣). Keep ۝ as the
@@ -590,6 +556,7 @@ class ProcessSubmissionAudio implements ShouldQueue
             'Al-Qaari\'a' => 101, 'At-Takaathur' => 102, 'Al-Asr' => 103, 'Al-Humaza' => 104,
             'Al-Fil' => 105, 'Quraish' => 106, 'Al-Maa\'un' => 107, 'Al-Kawthar' => 108,
             'Al-Kaafiroon' => 109, 'An-Nasr' => 110, 'Al-Masad' => 111, 'Al-Ikhlaas' => 112,
+            'Al-Ikhlas' => 112, 'Ikhlaas' => 112,
             'Al-Falaq' => 113, 'An-Naas' => 114,
             'Az-Zalzalah' => 99, 'Al-Zalzalah' => 99, 'Az-Zalzala' => 99,
             'Al-Lahab' => 111,
@@ -631,6 +598,21 @@ class ProcessSubmissionAudio implements ShouldQueue
                 if ($normalize((string) $name) === $normalizedInput) {
                     return (int) $number;
                 }
+            }
+
+            // Tolerate spelling variants such as "Al-Ikhlas" vs "Al-Ikhlaas".
+            $bestNumber = null;
+            $bestPercent = 0.0;
+            foreach ($surahs as $name => $number) {
+                similar_text($normalizedInput, $normalize((string) $name), $percent);
+                if ($percent > $bestPercent) {
+                    $bestPercent = $percent;
+                    $bestNumber = (int) $number;
+                }
+            }
+
+            if ($bestNumber !== null && $bestPercent >= 85.0) {
+                return $bestNumber;
             }
         }
 
@@ -756,6 +738,9 @@ class ProcessSubmissionAudio implements ShouldQueue
     {
         $maddErrors = 0;
         $noonErrors = 0;
+
+        // Re-analysis replaces prior logs instead of accumulating stale issues.
+        $submission->tajweedErrorLogs()->delete();
         
         if (isset($analysis['madd_analysis']['issues'])) {
             foreach ($analysis['madd_analysis']['issues'] as $issue) {

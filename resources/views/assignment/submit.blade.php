@@ -1,19 +1,27 @@
 @extends('layouts.student')
 
-@section('title', 'Submit Assignment')
-@section('user-role', 'Student • Submit Work')
+@section('title', $submission ? 'Edit Submission' : 'Submit Assignment')
+@section('user-role', 'Student • ' . ($submission ? 'Edit Work' : 'Submit Work'))
 
 @section('navigation')
     @include('partials.student-nav')
 @endsection
 
+@section('page-styles')
+    <link rel="stylesheet" href="{{ asset('css/submit-assignment.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('css/assignment-show.css') }}?v=4">
+@endsection
+
 @section('content')
-<div class="container-grid">
+<div class="container-grid submission-page">
     <!-- LEFT COLUMN - Assignment Info -->
     <div class="assignment-info-column">
         <div class="assignment-header-card">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px;">
-                <h1 style="margin: 0; flex: 1;">{{ $assignment->surah ? $assignment->surah . ' ' . $assignment->start_verse . '-' . ($assignment->end_verse ?? $assignment->start_verse) : 'Assignment' }}</h1>
+            <div class="assignment-header-top">
+                <div class="assignment-title-copy">
+                    <span class="assignment-eyebrow"><i class="fas fa-book-quran"></i> Assignment workspace</span>
+                    <h1>{{ $assignment->surah ? $assignment->surah . ' ' . $assignment->start_verse . '-' . ($assignment->end_verse ?? $assignment->start_verse) : 'Assignment' }}</h1>
+                </div>
                 <a href="{{ url()->previous() }}" class="back-link">
                     <i class="fas fa-arrow-left"></i>
                     Back to Classroom
@@ -53,7 +61,7 @@
                 <i class="fas fa-book-quran"></i>
                 Verses to Recite
             </div>
-            <div class="verses-display">
+            <div class="verses-display" dir="rtl" lang="ar">
                 @if(!empty($verseDisplay['arabic_html']))
                     {!! $verseDisplay['arabic_html'] !!}
                 @else
@@ -61,7 +69,7 @@
                 @endif
             </div>
             @if(!empty($verseDisplay['translation']))
-            <div style="margin-top: 12px; color: #000000; font-size: 0.95rem; line-height: 1.7; white-space: pre-wrap;">
+            <div class="verse-translation">
                 {!! nl2br(e($verseDisplay['translation'])) !!}
             </div>
             @endif
@@ -74,7 +82,7 @@
                 <i class="fas fa-star"></i>
                 Focus on These Tajweed Rules
             </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+            <div class="rules-list">
                 @foreach((array)$assignment->tajweed_rules as $rule)
                     <span class="rule-badge">{{ $rule }}</span>
                 @endforeach
@@ -83,18 +91,18 @@
         @endif
 
         @if($assignment->material)
-        <div class="info-card" style="border-left: 4px solid #d4af37;">
+        <div class="info-card reference-material-card">
             <div class="info-card-title">
-                <i class="fas fa-book-open" style="color:#d4af37;"></i>
+                <i class="fas fa-book-open"></i>
                 Reference Material
             </div>
-            <p style="color:#555; margin-bottom:14px; font-size:0.95rem;">
+            <p class="material-intro">
                 Review this material before submitting your assignment.
             </p>
 
             {{-- Show individual items (PDFs, YouTube, URLs) if available --}}
             @if($assignment->material->items && $assignment->material->items->count() > 0)
-                <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
+                <div class="material-items">
                     @foreach($assignment->material->items as $item)
                         @if($item->type === 'youtube' && $item->path)
                             @php
@@ -102,44 +110,39 @@
                                 $videoId = $ytMatch[1] ?? null;
                             @endphp
                             @if($videoId)
-                            <div style="border-radius:10px; overflow:hidden; border:2px solid #1abc9c;">
+                            <div class="material-video">
                                 @if($item->title)
-                                    <div style="padding:8px 12px; background:#f8f9fa; font-weight:600; font-size:0.9rem; color:#0a5c36;">
-                                        <i class="fab fa-youtube" style="color:#e74c3c;"></i> {{ $item->title }}
+                                    <div class="material-video-title">
+                                        <i class="fab fa-youtube"></i> {{ $item->title }}
                                     </div>
                                 @endif
                                 <iframe width="100%" height="200"
                                     src="https://www.youtube.com/embed/{{ $videoId }}"
+                                    title="{{ $item->title ?: 'Reference video' }}"
                                     frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                    allowfullscreen style="display:block;"></iframe>
+                                    allowfullscreen></iframe>
                             </div>
                             @endif
                         @elseif(in_array($item->type, ['file','image']) && $item->path)
-                            <a href="{{ asset('storage/' . $item->path) }}" target="_blank"
-                               style="display:flex; align-items:center; gap:10px; padding:12px 16px; background:#f0faf5; border:2px solid #1abc9c; border-radius:10px; text-decoration:none; color:#0a5c36; font-weight:600; font-size:0.9rem; transition:background 0.2s;"
-                               onmouseover="this.style.background='#d4f5e9'" onmouseout="this.style.background='#f0faf5'">
-                                <i class="fas fa-file-pdf" style="color:#e74c3c; font-size:1.3rem;"></i>
-                                {{ $item->title ?: basename($item->path) }}
-                                <i class="fas fa-external-link-alt" style="margin-left:auto; font-size:0.8rem;"></i>
+                            <a href="{{ asset('storage/' . $item->path) }}" target="_blank" rel="noopener" class="material-file-link">
+                                <i class="fas fa-file-pdf"></i>
+                                <span>{{ $item->title ?: basename($item->path) }}</span>
+                                <i class="fas fa-external-link-alt material-external-icon"></i>
                             </a>
                         @elseif($item->type === 'url' && $item->path)
-                            <a href="{{ $item->path }}" target="_blank"
-                               style="display:flex; align-items:center; gap:10px; padding:12px 16px; background:#f0faf5; border:2px solid #1abc9c; border-radius:10px; text-decoration:none; color:#0a5c36; font-weight:600; font-size:0.9rem; transition:background 0.2s;"
-                               onmouseover="this.style.background='#d4f5e9'" onmouseout="this.style.background='#f0faf5'">
-                                <i class="fas fa-link" style="color:#1abc9c; font-size:1.2rem;"></i>
-                                {{ $item->title ?: $item->path }}
-                                <i class="fas fa-external-link-alt" style="margin-left:auto; font-size:0.8rem;"></i>
+                            <a href="{{ $item->path }}" target="_blank" rel="noopener" class="material-file-link">
+                                <i class="fas fa-link"></i>
+                                <span>{{ $item->title ?: $item->path }}</span>
+                                <i class="fas fa-external-link-alt material-external-icon"></i>
                             </a>
                         @endif
                     @endforeach
                 </div>
             @endif
 
-            <a href="{{ route('student.material.show', ['id' => $assignment->material->material_id, 'from' => 'assignment', 'assignment' => $assignment->assignment_id]) }}"
-               style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; background:linear-gradient(135deg,#d4af37,#f1c40f); color:#0a5c36; border:2px solid #b38f2d; border-radius:10px; font-weight:700; font-size:0.95rem; text-decoration:none; transition:all 0.2s;"
-               onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+            <a href="{{ route('student.material.show', ['id' => $assignment->material->material_id, 'from' => 'assignment', 'assignment' => $assignment->assignment_id]) }}" class="material-view-all">
                 <i class="fas fa-book"></i>
-                View Full Material: {{ $assignment->material->title }}
+                <span>View Full Material: {{ $assignment->material->title }}</span>
                 <i class="fas fa-arrow-right"></i>
             </a>
         </div>
@@ -151,36 +154,57 @@
         <div class="submission-card">
             <div class="submission-card-title">
                 <i class="fas fa-microphone"></i>
-                Submit Your Work
+                {{ $submission ? 'Edit Your Submission' : 'Submit Your Work' }}
             </div>
-            
+
+            @if($editingClosed)
+                <div class="info-card">
+                    <div class="info-card-title"><i class="fas fa-lock"></i> Editing Closed</div>
+                    <p class="field-help">The due date has passed, so this submission can no longer be edited or removed. It is waiting for your teacher to mark it.</p>
+                    <a href="{{ route('assignment.show', $assignment->assignment_id) }}" class="material-view-all">
+                        <i class="fas fa-arrow-right"></i>
+                        <span>View Submission Details</span>
+                    </a>
+                </div>
+            @else
             <form id="submissionForm" action="{{ route('student.assignment.store', $assignment->assignment_id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 
                 @if($assignment->is_voice_submission)
+                @if($submission && $submission->audio_file_path)
+                <!-- Currently submitted recording -->
+                <div class="info-card current-submission-card">
+                    <div class="info-card-title"><i class="fas fa-check-circle"></i> Currently Submitted Recording</div>
+                    <audio controls preload="metadata" class="audio-player" src="{{ \Storage::url($submission->audio_file_path) }}">
+                        Your browser does not support the audio element.
+                    </audio>
+                    <p class="field-help">Leave blank to keep your current recording, or replace it with a new one.</p>
+                </div>
+                @endif
+
                 <!-- Submission Method Choice -->
-                <div style="margin-bottom: 25px;">
-                    <label style="display: block; color: #0a5c36; font-weight: 700; margin-bottom: 15px; font-size: 1.05rem;">
-                        Choose Submission Method
-                    </label>
-                    <div style="display: flex; flex-direction: column; gap: 12px;">
-                        <label style="display: flex; align-items: center; gap: 10px; padding: 15px; background: white; border: 2px solid #1abc9c; border-radius: 10px; cursor: pointer; transition: all 0.3s ease;" onclick="showRecordingInterface()">
-                            <input type="radio" name="submission_method" value="record" checked style="width: 18px; height: 18px; cursor: pointer; accent-color: #1abc9c;">
-                            <div>
-                                <div style="color: #0a5c36; font-weight: 700; font-size: 1rem;">🎤 Record Now</div>
-                                <div style="color: #666; font-size: 0.85rem;">Record your recitation directly in the browser</div>
-                            </div>
+                <fieldset class="method-choice">
+                    <legend class="method-choice-label">Choose Submission Method</legend>
+                    <div class="method-choice-grid">
+                        <label class="method-card" onclick="showRecordingInterface()">
+                            <input type="radio" name="submission_method" value="record" checked>
+                            <span class="method-icon" aria-hidden="true"><i class="fas fa-microphone"></i></span>
+                            <span class="method-copy">
+                                <span class="method-title">Record Now</span>
+                                <span class="method-description">Record your recitation directly in the browser</span>
+                            </span>
                         </label>
-                        
-                        <label style="display: flex; align-items: center; gap: 10px; padding: 15px; background: white; border: 2px solid #1abc9c; border-radius: 10px; cursor: pointer; transition: all 0.3s ease;" onclick="showUploadInterface()">
-                            <input type="radio" name="submission_method" value="upload" style="width: 18px; height: 18px; cursor: pointer; accent-color: #1abc9c;">
-                            <div>
-                                <div style="color: #0a5c36; font-weight: 700; font-size: 1rem;">📤 Upload File</div>
-                                <div style="color: #666; font-size: 0.85rem;">Upload a pre-recorded audio file</div>
-                            </div>
+
+                        <label class="method-card" onclick="showUploadInterface()">
+                            <input type="radio" name="submission_method" value="upload">
+                            <span class="method-icon" aria-hidden="true"><i class="fas fa-cloud-arrow-up"></i></span>
+                            <span class="method-copy">
+                                <span class="method-title">Upload File</span>
+                                <span class="method-description">Upload a pre-recorded audio file</span>
+                            </span>
                         </label>
                     </div>
-                </div>
+                </fieldset>
                 
                 <!-- Recording Interface -->
                 <div class="recording-interface" id="recordingInterface">
@@ -198,7 +222,23 @@
                         </button>
                     </div>
                     
-                    <div id="audioPlayback" class="audio-playback" style="display: none;">
+                    <div class="live-recitation" id="liveRecitation" hidden>
+                        <div class="live-head">
+                            <span class="live-state">
+                                <span class="live-dot" aria-hidden="true"></span>
+                                <span id="liveStatusText">Listening…</span>
+                            </span>
+                            <span class="live-progress" id="liveProgress">0 / 0 words</span>
+                        </div>
+                        <div class="live-interim" id="liveInterim" dir="rtl" lang="ar" hidden></div>
+                        <div class="live-words" id="liveWords" dir="rtl" lang="ar" aria-live="polite"></div>
+                        <p class="live-note">
+                            <i class="fas fa-circle-info" aria-hidden="true"></i>
+                            Live tracking shows what Quran Lab hears. Automated Madd and Idgham judgments remain not verified until the calibrated engine vectors pass.
+                        </p>
+                    </div>
+
+                    <div id="audioPlayback" class="audio-playback" hidden>
                         <div class="playback-title">🎵 Preview Your Recording</div>
                         <audio id="audioPlayer" class="audio-player" controls></audio>
                         <button type="button" class="btn-delete" onclick="deleteRecording()">
@@ -211,8 +251,8 @@
                 </div>
                 
                 <!-- Upload Interface -->
-                <div class="upload-interface" id="uploadInterface" style="display: none;">
-                    <div style="font-size: 2.5rem; margin-bottom: 12px;">📤</div>
+                <div class="upload-interface" id="uploadInterface" hidden>
+                    <div class="upload-icon" aria-hidden="true"><i class="fas fa-cloud-arrow-up"></i></div>
                     <input type="file" name="audio_file" id="audioFileInput" class="file-input" accept="audio/*,video/webm,video/mp4" onchange="showFileName(this)">
                     <div class="upload-info">
                         Supported: MP3, WAV, M4A, WEBM, MP4<br>
@@ -220,179 +260,76 @@
                     </div>
                     <div id="selectedFileName" class="selected-file"></div>
                 </div>
+
+                <div class="preview-shell" id="previewShell" hidden>
+                    <div class="preview-loading" id="previewLoading" hidden>
+                        <span class="preview-spinner" aria-hidden="true"></span>
+                        <div>
+                            <strong>Checking your recitation…</strong>
+                            <p id="previewLoadingText">Listening for words, Madd and Idgham. This can take up to a minute on a slower computer.</p>
+                            <p class="preview-elapsed" id="previewElapsed" hidden></p>
+                        </div>
+                    </div>
+                    <div id="previewResult"></div>
+                </div>
+
+                <p class="preview-gate" id="previewGate" hidden>
+                    <i class="fas fa-circle-check" aria-hidden="true"></i>
+                    AI check ready. Review it above, then submit below.
+                </p>
+
+                <input type="hidden" name="preview_token" id="previewToken">
                 @else
                 <!-- Text Submission -->
-                <div style="margin-bottom: 20px;">
-                    <label style="display: block; color: #0a5c36; font-weight: 700; margin-bottom: 10px;">
-                        Your Response
-                    </label>
-                    <textarea name="text_submission" rows="8" style="width: 100%; padding: 12px; border: 2px solid #1abc9c; border-radius: 8px; font-family: inherit; font-size: 1rem;" required>{{ old('text_submission') }}</textarea>
+                <div class="text-submission-panel">
+                    <label class="field-label" for="textSubmission">Your Response</label>
+                    <textarea id="textSubmission" name="text_submission" rows="8" required>{{ old('text_submission', $submission->text_submission ?? '') }}</textarea>
                 </div>
                 @endif
                 
                 <div class="form-actions">
                     <button type="submit" class="btn-submit" id="submitBtn">
-                        <i class="fas fa-paper-plane"></i> Submit Assignment
+                        <i class="fas fa-paper-plane"></i> {{ $submission ? 'Save Changes' : 'Submit Assignment' }}
                     </button>
                 </div>
             </form>
+
+            @if($submission)
+                <form action="{{ route('student.assignment.destroy', $assignment->assignment_id) }}" method="POST" class="form-actions" onsubmit="return confirm('Remove your submission? This cannot be undone.')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn-delete">
+                        <i class="fas fa-trash"></i> Remove Submission
+                    </button>
+                </form>
+            @endif
+            @endif
         </div>
     </div>
 </div>
 
-<!-- Submitting Overlay -->
-<div id="submittingOverlay" class="submitting-overlay">
-    <div class="submitting-content">
-        <div class="spinner"></div>
-        <h3 style="color: #0a5c36; margin-bottom: 10px;">Processing Your Submission...</h3>
-        <p style="color: #666;">Analyzing your recitation with AI<br>This may take 15-30 seconds</p>
+<!-- Submitting Overlay: visible only while a submission is actively processing. -->
+<div id="submittingOverlay" class="submitting-overlay" hidden>
+    <div class="submitting-content" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <h3>Processing Your Submission...</h3>
+        <p>Analyzing your recitation with AI<br>This may take up to a minute</p>
     </div>
 </div>
 
 <script>
-    let mediaRecorder;
-    let audioChunks = [];
-    let audioBlob;
-    let audioStream;
-    let recordingInterval;
-    let recordingSeconds = 0;
-
-    async function startRecording() {
-        try {
-            audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            mediaRecorder = new MediaRecorder(audioStream);
-            audioChunks = [];
-            
-            mediaRecorder.ondataavailable = (event) => {
-                if (event.data.size > 0) {
-                    audioChunks.push(event.data);
-                }
-            };
-
-            mediaRecorder.onstop = () => {
-                audioBlob = new Blob(audioChunks, { type: 'audio/webm;codecs=opus' });
-                const audioUrl = URL.createObjectURL(audioBlob);
-                
-                document.getElementById('audioPlayer').src = audioUrl;
-                document.getElementById('audioPlayback').style.display = 'block';
-                
-                const reader = new FileReader();
-                reader.readAsDataURL(audioBlob);
-                reader.onloadend = () => {
-                    document.getElementById('recordedAudio').value = reader.result;
-                };
-            };
-
-            mediaRecorder.start(1000);
-            
-            document.getElementById('startRecordBtn').disabled = true;
-            document.getElementById('stopRecordBtn').disabled = false;
-            document.getElementById('recordingStatus').textContent = '🔴 Recording in progress...';
-            document.getElementById('recordingStatus').style.color = '#e74c3c';
-            
-            recordingInterval = setInterval(() => {
-                recordingSeconds++;
-                const minutes = Math.floor(recordingSeconds / 60).toString().padStart(2, '0');
-                const seconds = (recordingSeconds % 60).toString().padStart(2, '0');
-                document.getElementById('recordingTimer').textContent = `${minutes}:${seconds}`;
-            }, 1000);
-            
-        } catch (error) {
-            console.error('Recording error:', error);
-            alert('🎤 Microphone access denied. Please allow microphone access and try again.');
-        }
-    }
-
-    function stopRecording() {
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-            mediaRecorder.stop();
-        }
-        
-        if (audioStream) {
-            audioStream.getTracks().forEach(track => track.stop());
-            audioStream = null;
-        }
-        
-        if (recordingInterval) {
-            clearInterval(recordingInterval);
-        }
-        
-        document.getElementById('startRecordBtn').disabled = false;
-        document.getElementById('stopRecordBtn').disabled = true;
-        document.getElementById('recordingStatus').textContent = '✅ Recording completed';
-        document.getElementById('recordingStatus').style.color = '#4caf50';
-    }
-
-    function deleteRecording() {
-        if (audioStream) {
-            audioStream.getTracks().forEach(track => track.stop());
-            audioStream = null;
-        }
-        
-        audioBlob = null;
-        audioChunks = [];
-        recordingSeconds = 0;
-        
-        document.getElementById('recordingTimer').textContent = '00:00';
-        document.getElementById('audioPlayback').style.display = 'none';
-        document.getElementById('audioPlayer').src = '';
-        document.getElementById('recordedAudio').value = '';
-        document.getElementById('recordingStatus').textContent = 'Ready to record';
-        document.getElementById('recordingStatus').style.color = '#0a5c36';
-        
-        if (recordingInterval) {
-            clearInterval(recordingInterval);
-        }
-    }
-
-    function showFileName(input) {
-        const fileName = input.files[0]?.name || '';
-        if (fileName) {
-            const fileSize = (input.files[0].size / 1024 / 1024).toFixed(2);
-            document.getElementById('selectedFileName').textContent = '✓ Selected: ' + fileName + ' (' + fileSize + ' MB)';
-        }
-    }
-
-    function showRecordingInterface() {
-        document.getElementById('recordingInterface').style.display = 'block';
-        document.getElementById('uploadInterface').style.display = 'none';
-        document.getElementById('audioFileInput').value = '';
-        document.getElementById('selectedFileName').textContent = '';
-    }
-
-    function showUploadInterface() {
-        document.getElementById('recordingInterface').style.display = 'none';
-        document.getElementById('uploadInterface').style.display = 'block';
-        deleteRecording();
-    }
-
-    document.getElementById('submissionForm')?.addEventListener('submit', function(e) {
-        @if($assignment->is_voice_submission)
-        const submissionMethod = document.querySelector('input[name="submission_method"]:checked')?.value;
-        const recordedAudio = document.getElementById('recordedAudio')?.value;
-        const uploadedFile = document.getElementById('audioFileInput')?.files?.length > 0;
-        
-        if (submissionMethod === 'record' && !recordedAudio) {
-            e.preventDefault();
-            alert('⚠️ Please record your audio before submitting.');
-            return false;
-        }
-        
-        if (submissionMethod === 'upload' && !uploadedFile) {
-            e.preventDefault();
-            alert('⚠️ Please either record your recitation or upload an audio file before submitting.');
-            return false;
-        }
-        @endif
-        
-        document.getElementById('submittingOverlay').style.display = 'flex';
-        
-        const submitBtn = document.getElementById('submitBtn');
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.style.opacity = '0.6';
-            submitBtn.style.cursor = 'not-allowed';
-        }
-    });
+    window.ASSIGNMENT_SUBMIT_CONFIG = {
+        previewUrl: @json(route('student.assignment.preview', $assignment->assignment_id)),
+        expectedText: @json($expectedPlain ?? ''),
+        isVoice: @json((bool) $assignment->is_voice_submission),
+        hasCurrentAudio: @json((bool) ($submission && $submission->audio_file_path)),
+        defaultSubmitLabel: @json($submission ? 'Save Changes' : 'Submit Assignment'),
+        quranLabKey: @json(env('VITE_QURANLAB_KEY')),
+        surah: @json((int) (preg_replace('/\D+/', '', (string) $assignment->surah) ?: 0)),
+        startVerse: @json((int) $assignment->start_verse),
+        endVerse: @json((int) ($assignment->end_verse ?? $assignment->start_verse)),
+    };
 </script>
+@vite('resources/js/quranlab-recitation.js')
+<script src="{{ asset('js/assignment-submit.js') }}?v=2"></script>
 @endsection

@@ -135,7 +135,9 @@ foreach ($storagePaths as $path) {
 
 // Check symbolic link
 $publicStorage = public_path('storage');
-check('Public storage symlink', is_link($publicStorage) || is_dir($publicStorage), 
+$storageTarget = storage_path('app/public');
+$publicStorageLinked = is_dir($publicStorage) && is_dir($storageTarget);
+check('Public storage symlink', $publicStorageLinked,
       'Run: php artisan storage:link');
 
 // ============ FFMPEG CHECKS ============
@@ -144,16 +146,32 @@ echo "────────────────────────�
 
 // Check if ffmpeg is installed
 $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-$ffmpegCmd = $isWindows ? 'where ffmpeg' : 'which ffmpeg';
+$configuredFfmpegPath = env('FFMPEG_PATH');
+$ffmpegExecutable = $configuredFfmpegPath
+    ? rtrim($configuredFfmpegPath, '\\/') . ($isWindows ? '\\ffmpeg.exe' : '/ffmpeg')
+    : null;
+$ifFileExists = $ffmpegExecutable && file_exists($ffmpegExecutable);
+if (!$ifFileExists && $isWindows) {
+    $ffmpegMatches = glob('C:/Users/*/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_*/ffmpeg-*/bin/ffmpeg.exe');
+    $ifFileExists = !empty($ffmpegMatches);
+    if ($ifFileExists) {
+        $ffmpegExecutable = $ffmpegMatches[0];
+    }
+}
+$ffmpegCmd = $ifFileExists
+    ? escapeshellarg($ffmpegExecutable)
+    : ($isWindows ? 'where ffmpeg' : 'which ffmpeg');
 $ffmpegOutput = [];
 exec($ffmpegCmd . ' 2>&1', $ffmpegOutput, $ffmpegReturn);
 
-if ($ffmpegReturn === 0 && !empty($ffmpegOutput)) {
+$ffmpegInstalled = (bool) $ifFileExists || ($ffmpegReturn === 0 && !empty($ffmpegOutput));
+if ($ffmpegInstalled) {
     check('FFmpeg installed', true);
-    echo "   Path: " . trim($ffmpegOutput[0]) . "\n";
+    $ffmpegPath = $ifFileExists ? $ffmpegExecutable : trim($ffmpegOutput[0]);
+    echo "   Path: " . $ffmpegPath . "\n";
     
     // Check ffmpeg version
-    exec('ffmpeg -version 2>&1', $versionOutput, $versionReturn);
+    exec(escapeshellarg($ffmpegPath) . ' -version 2>&1', $versionOutput, $versionReturn);
     if ($versionReturn === 0 && isset($versionOutput[0])) {
         echo "   Version: " . explode(' ', $versionOutput[0])[2] . "\n";
     }
@@ -179,16 +197,23 @@ echo "────────────────────────�
 
 $assemblyaiKey = config('services.assemblyai.api_key');
 $openaiKey = config('services.openai.api_key');
+$quranLabKey = config('services.quranlab.api_key');
+$quranLabWebKey = config('services.quranlab.web_key');
 
-check('AssemblyAI API key set', !empty($assemblyaiKey), 'ASSEMBLYAI_API_KEY not configured');
-if (!empty($assemblyaiKey)) {
-    check('AssemblyAI key format', strlen($assemblyaiKey) === 32, 'Key should be 32 characters');
+if (!empty($assemblyaiKey) && strlen($assemblyaiKey) === 32) {
+    check('AssemblyAI API key configured', true);
+} else {
+    warn('AssemblyAI API key configuration', 'The optional integration is unavailable until ASSEMBLYAI_API_KEY is configured with a valid provider key.');
 }
 
-check('OpenAI API key set', !empty($openaiKey), 'OPENAI_API_KEY not configured');
-if (!empty($openaiKey)) {
-    check('OpenAI key prefix', str_starts_with($openaiKey, 'sk-'), 'Key should start with sk-');
+if (!empty($openaiKey) && str_starts_with($openaiKey, 'sk-')) {
+    check('OpenAI API key configured', true);
+} else {
+    warn('OpenAI API key configuration', 'Optional generated explanations are unavailable until OPENAI_API_KEY is configured with a valid provider key.');
 }
+
+check('Quran Lab API key set', !empty($quranLabKey), 'QURANLAB_KEY not configured');
+check('Quran Lab web key set', !empty($quranLabWebKey), 'VITE_QURANLAB_KEY not configured');
 
 // ============ PYTHON ENVIRONMENT ============
 echo "\n【 PYTHON INTEGRATION 】\n";
@@ -372,7 +397,15 @@ try {
     
     // Check for submissions with invalid status
     $invalidStatus = \DB::table('assignment_submissions')
-        ->whereNotIn('status', ['pending', 'submitted', 'graded'])
+        ->whereNotIn('status', [
+            'pending',
+            'submitted',
+            'graded',
+            'late',
+            'processing',
+            'pending_review',
+            'failed',
+        ])
         ->count();
     
     if ($invalidStatus > 0) {
@@ -383,14 +416,14 @@ try {
     
     // Check for assignments with multi-verse but no concatenated audio
     $multiVerseAssignments = \DB::table('assignments')
-        ->whereRaw('start_verse != end_verse OR end_verse IS NOT NULL')
+        ->whereRaw('COALESCE(end_verse, start_verse) > start_verse')
         ->count();
     
     if ($multiVerseAssignments > 0) {
         echo "   Found $multiVerseAssignments multi-verse assignments\n";
         
         $missingConcatenated = \DB::table('assignments')
-            ->whereRaw('start_verse != end_verse OR end_verse IS NOT NULL')
+            ->whereRaw('COALESCE(end_verse, start_verse) > start_verse')
             ->where(function($query) {
                 $query->whereNull('reference_audio_url')
                       ->orWhere('reference_audio_url', '=', '')

@@ -105,6 +105,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/student/assignment/{assignment}/store', 
         [App\Http\Controllers\StudentController::class, 'storeSubmission'])
         ->name('student.assignment.store');
+    Route::post('/student/assignment/{assignment}/preview',
+        [App\Http\Controllers\StudentController::class, 'previewSubmission'])
+        ->name('student.assignment.preview');
+    Route::delete('/student/assignment/{assignment}/destroy',
+        [App\Http\Controllers\StudentController::class, 'destroySubmission'])
+        ->name('student.assignment.destroy');
     Route::get('/student/assignment/{assignment}/view', 
         [App\Http\Controllers\StudentController::class, 'viewSubmission'])
         ->name('student.assignment.view');
