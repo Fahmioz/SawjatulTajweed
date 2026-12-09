@@ -9,6 +9,7 @@ const sampleButton = document.getElementById('quranLabSample');
 const debugPanel = document.getElementById('quranLabDebug');
 const diagnosis = document.getElementById('quranLabDiagnosis');
 const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'gem'];
+const END_PADDING_MS = 150;
 const OPT_IN = [
     'vowel_sub', 'vowel_del', 'vowel_ins', 'short_to_long', 'long_to_short',
     'cons_sub', 'cons_del', 'madd', 'qalqalah', 'gemination', 'word',
@@ -173,6 +174,7 @@ async function evaluate(heads, info) {
 }
 
 async function finish(active) {
+    active.session.push(new Float32Array(Math.round(active.context.sampleRate * END_PADDING_MS / 1000)));
     const heads = await active.session.finish();
     if (active.context) await active.context.close();
     const report = await evaluate(heads, active.info);
@@ -223,7 +225,8 @@ async function startSafely(stream, info, callback) {
         return await start(stream, info, callback);
     } catch (error) {
         showFailure('recording check unavailable', error);
-        return baseReport('unavailable', error instanceof Error ? error.message : String(error));
+        state.report = baseReport('unavailable', 'Recitation feedback is unavailable right now.');
+        return state.report;
     }
 }
 
@@ -321,7 +324,7 @@ function renderResult(report, target) {
     heading.textContent = 'Recitation feedback';
     message.textContent = findings.length
         ? `${findings.length} place(s) to review.`
-        : 'No clear issue stood out in this recording. Keep practising; this does not confirm every sound.';
+        : 'No issue was flagged by this check. That does not confirm every sound was recited correctly.';
     target.append(heading, message);
     if (findings.length) {
         const list = document.createElement('ul');

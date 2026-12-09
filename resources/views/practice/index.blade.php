@@ -7,7 +7,7 @@
     @include('partials.student-nav')
 @endsection
 
-@section('extra-styles')
+@section('page-styles')
 <style>
     :root {
         --practice-arabic-size: 3.2rem;
@@ -438,17 +438,296 @@
         margin-top: 8px;
         padding: 12px 16px;
     }
+
+    /* --------------------------------------------------------------
+       Practice workspace — dark navy + warm gold (portal aligned).
+       Kept page-specific here; everything below overrides the older
+       green/white rules above so the page stays consistent with the
+       student portal theme.
+       -------------------------------------------------------------- */
+    .practice-container { max-width: 1580px; padding: 4px 0 0; }
+
+    .practice-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 0; }
+    .practice-verse-card, .practice-verse-wide, .practice-recitation-card, .reference-card { grid-column: 1 / -1; }
+
+    .practice-grid .card {
+        background: linear-gradient(150deg, rgba(17, 24, 42, .96), rgba(9, 13, 24, .96));
+        border: 1px solid var(--sp-line);
+        border-radius: 20px;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, .32);
+        padding: clamp(18px, 2vw, 26px);
+    }
+    .practice-grid .card h3 {
+        color: var(--sp-paper);
+        font-size: 1.08rem;
+        font-weight: 700;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .practice-grid .card h3 i { color: var(--sp-gold); }
+
+    .arabic-size-control {
+        background: rgba(255, 255, 255, .03);
+        border: 1px solid var(--sp-line);
+        border-radius: 12px;
+        padding: 9px 14px;
+        margin: 0 0 12px;
+    }
+    .arabic-size-control label { color: var(--sp-muted); font-size: .85rem; }
+    .arabic-size-control input[type="range"] { accent-color: var(--sp-gold); }
+    .arabic-size-value { color: var(--sp-gold); }
+
+    .verse-arabic {
+        color: var(--sp-paper);
+        background: rgba(255, 255, 255, .035);
+        border: 1px solid var(--sp-line);
+        border-radius: 16px;
+        padding: 22px 20px;
+        margin: 0 0 14px;
+        line-height: 1.95;
+        min-height: 110px;
+    }
+    .verse-arabic .loading { color: var(--sp-muted); font-size: .9rem; }
+
+    .verse-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 4px; }
+    .verse-info-item {
+        background: rgba(255, 255, 255, .04);
+        border: 1px solid var(--sp-line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        text-align: left;
+    }
+    .verse-info-label { color: var(--sp-muted); font-size: .7rem; }
+    .verse-info-value { color: var(--sp-paper); font-size: 1rem; }
+
+    .btn {
+        padding: 11px 18px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        font-size: .85rem;
+        font-weight: 700;
+        gap: 8px;
+    }
+    .btn-primary {
+        background: linear-gradient(135deg, var(--sp-gold), #f4cf95);
+        color: var(--sp-ink);
+        border-color: transparent;
+    }
+    .btn-primary:hover { box-shadow: 0 10px 26px rgba(233, 185, 110, .2); transform: translateY(-1px); }
+    .btn-secondary {
+        background: rgba(233, 185, 110, .08);
+        color: var(--sp-gold);
+        border: 1px solid rgba(233, 185, 110, .28);
+    }
+    .btn-secondary:hover { background: rgba(233, 185, 110, .16); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    .control-buttons { gap: 10px; margin: 12px 0 0; }
+
+    /* Recording cluster — balanced and understated */
+    .record-cluster {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 0 2px;
+    }
+    .recording-status {
+        width: 100%;
+        max-width: 520px;
+        background: rgba(255, 255, 255, .04);
+        border: 1px solid var(--sp-line);
+        border-radius: 10px;
+        color: var(--sp-muted);
+        font-size: .85rem;
+        font-weight: 500;
+        padding: 10px 14px;
+        margin: 0;
+    }
+    .recording-status.active {
+        color: var(--sp-danger);
+        border-color: rgba(255, 139, 128, .35);
+        background: rgba(255, 139, 128, .08);
+    }
+    .recording-timer { color: var(--sp-paper); font: 800 1.7rem 'Space Grotesk', sans-serif; margin: 0; }
+    .btn-record {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        background: rgba(233, 185, 110, .1);
+        border: 1px solid rgba(233, 185, 110, .45);
+        color: var(--sp-gold);
+        font-size: 1.45rem;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 12px 30px rgba(233, 185, 110, .08);
+    }
+    .btn-record:hover { background: rgba(233, 185, 110, .18); transform: translateY(-2px); }
+    .btn-record.recording {
+        background: rgba(255, 139, 128, .16);
+        color: var(--sp-danger);
+        border-color: rgba(255, 139, 128, .55);
+        animation: pulse 1.5s infinite;
+    }
+    .record-helper {
+        color: var(--sp-muted);
+        font-size: .8rem;
+        line-height: 1.7;
+        text-align: center;
+        max-width: 540px;
+        margin: 0 auto;
+    }
+    .record-helper strong { color: var(--sp-gold); }
+    .practice-save-notice {
+        max-width: 540px;
+        margin: 10px auto 0;
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 139, 128, .32);
+        background: rgba(255, 139, 128, .08);
+        color: var(--sp-paper);
+        font-size: .8rem;
+        line-height: 1.6;
+    }
+    .practice-save-notice[hidden] { display: none; }
+
+    .recitation-playback { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--sp-line); }
+    .playback-heading {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--sp-paper);
+        font-size: 1rem;
+        font-weight: 700;
+        margin: 0 0 12px;
+    }
+    .playback-heading i { color: var(--sp-mint); }
+    .audio-player { width: 100%; margin: 0; }
+
+    .check-result-row { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--sp-line); }
+    .check-result-btn { width: 100%; }
+
+    /* Qalqalah feedback — sits at the bottom of the practice workspace */
+    .qalqalah-feedback { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--sp-line); }
+    .qalqalah-feedback__top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .practice-grid .card h3.qalqalah-feedback__title {
+        color: var(--sp-paper);
+        font-size: 1.05rem;
+        font-weight: 700;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+    .qalqalah-feedback__title i { color: var(--sp-gold); }
+    .quranlab-recitation__badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: rgba(233, 185, 110, .12);
+        border: 1px solid rgba(233, 185, 110, .28);
+        color: var(--sp-gold);
+        font-size: .64rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .qalqalah-feedback__row {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin: 12px 0;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, .035);
+        border: 1px solid var(--sp-line);
+        justify-content: flex-start;
+    }
+    .qalqalah-feedback__row > * { min-width: 0; }
+    .qalqalah-feedback__arabic {
+        font-family: 'Amiri', serif;
+        font-size: clamp(2.1rem, 3.2vw, 2.8rem);
+        line-height: 1.4;
+        color: var(--sp-gold-soft);
+    }
+    .qalqalah-feedback__letters {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        min-width: 0;
+        font-family: 'Amiri', serif;
+        font-size: 1.6rem;
+        line-height: 1.3;
+        color: var(--sp-paper);
+    }
+    .qalqalah-feedback__letters span {
+        display: grid;
+        place-items: center;
+        min-width: 42px;
+        height: 42px;
+        padding: 0 8px;
+        border-radius: 10px;
+        background: rgba(233, 185, 110, .1);
+        border: 1px solid rgba(233, 185, 110, .22);
+    }
+    .qalqalah-feedback__status { color: var(--sp-muted); font-size: .85rem; margin: 0 0 8px; }
+    .quranlab-recitation__heard {
+        font-family: 'Amiri', serif;
+        font-size: 1.45rem;
+        color: var(--sp-paper);
+        padding: 6px 0 10px;
+        min-height: 1em;
+    }
+    .quranlab-recitation__result strong { color: var(--sp-gold); }
+    .quranlab-recitation__result p { color: var(--sp-muted); margin: 6px 0 0; }
+    .qalqalah-feedback__note { color: var(--sp-muted); font-size: .8rem; line-height: 1.75; margin-top: 10px; }
+    .quranlab-qalqalah-signals { list-style: none; margin: 12px 0 0; padding: 0; }
+    .quranlab-qalqalah-signal {
+        background: rgba(255, 139, 128, .08);
+        border-left: 3px solid var(--sp-danger);
+        border-radius: 10px;
+        color: var(--sp-paper);
+        margin-top: 8px;
+        padding: 11px 14px;
+        font-size: .85rem;
+    }
+
+    .reference-card h4 { color: var(--sp-paper); font-size: .95rem; margin: 0 0 8px; }
+    .reference-card .tajweed-colors { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+
+    .analyzing-content {
+        background: linear-gradient(150deg, rgba(17, 24, 42, .99), rgba(9, 13, 24, .99));
+        border: 1px solid rgba(233, 185, 110, .28);
+        border-radius: 20px;
+        padding: 32px 38px;
+        color: var(--sp-paper);
+    }
+    .analyzing-content h3 { color: var(--sp-paper) !important; font-size: 1.15rem; }
+    .analyzing-content p { color: var(--sp-muted); font-size: .85rem; margin-top: 8px; }
+    .analyzing-spinner { border-color: rgba(255, 255, 255, .1); border-top-color: var(--sp-gold); }
+
+    @media (max-width: 640px) {
+        .verse-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .qalqalah-feedback__letters span { min-width: 36px; height: 36px; font-size: 1.3rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .btn-record.recording { animation: none; }
+        .btn-primary:hover, .btn-record:hover { transform: none; }
+    }
 </style>
 @endsection
 
 @section('content')
 <div class="practice-container">
-    <!-- Header -->
-    <div class="practice-header">
-        <h1>Quran Practice</h1>
-        <p>Practise your Quranic recitation and review helpful feedback</p>
-    </div>
-
+    <!-- The page title already lives in the portal topbar; the workspace starts
+         with the verse so recitation and Qalqalah feedback sit higher. -->
     <!-- Practice Grid -->
     <div class="practice-grid">
         <!-- Practice Verse Card (full row) -->
@@ -483,19 +762,91 @@
             </div>
         </div>
 
-                <!-- Recitation + Reference remain available directly beneath this card. -->
+        <!-- Combined recitation + Qalqalah practice card -->
+        <div class="card practice-recitation-card">
+            <div class="recitation-card__header">
+                <div>
+                    <span class="student-page-eyebrow">RECITATION</span>
+                    <h3><i class="fas fa-microphone"></i> Record Your Recitation</h3>
+                    <p class="recitation-card__intro">Read the verse aloud, press stop when you finish, then listen back before moving on.</p>
+                </div>
+            </div>
 
-        <!-- Reference Column (leftmost, always visible) -->
+            <div class="record-cluster">
+                <div class="recording-status" id="recordingStatus">Ready to record</div>
+                <div class="recording-timer" id="recordingTimer">00:00</div>
+
+                <button class="btn-record" id="recordBtn" onclick="toggleRecording()" aria-label="Start a new recording">
+                    <i class="fas fa-microphone" id="recordIcon"></i>
+                </button>
+
+                <p class="record-helper">
+                    Press the microphone to <strong>start a new recording</strong>. A new take replaces the one below &mdash; use
+                    <strong>Discard take</strong> first if you want to redo it.
+                </p>
+            </div>
+
+            <p id="practiceSaveNotice" class="practice-save-notice" role="alert" hidden></p>
+
+            <div class="recitation-playback" id="audioPlayback" style="display: none;">
+                <h4 class="playback-heading"><i class="fas fa-check-circle"></i> Your Recording</h4>
+                <audio id="audioPlayer" controls class="audio-player"></audio>
+                <div class="control-buttons">
+                    <button type="button" class="btn btn-secondary" id="replaceRecordingBtn" onclick="deleteRecording()">
+                        <i class="fas fa-trash"></i> Discard take
+                    </button>
+                    <button type="button" class="btn btn-primary" id="retryPracticeSaveBtn" onclick="savePracticeRecording()" hidden>
+                        <i class="fas fa-upload"></i> Retry saving
+                    </button>
+                </div>
+            </div>
+
+            <div class="check-result-row" id="checkResultRow" hidden>
+                <button type="button" id="checkResultBtn" class="btn btn-secondary check-result-btn" onclick="viewPracticeResult()">
+                    <i class="fas fa-chart-column"></i> View result
+                </button>
+            </div>
+
+            <!-- Qalqalah practice feedback — directly below the verse workspace -->
+            <div class="qalqalah-feedback" id="quranLabRecitation" aria-labelledby="quranLabHeading">
+                <div class="qalqalah-feedback__top">
+                    <h3 class="qalqalah-feedback__title" id="quranLabHeading">
+                        <i class="fas fa-wave-square"></i> Qalqalah practice
+                    </h3>
+                    <span class="quranlab-recitation__badge">For practice</span>
+                </div>
+
+                <div class="qalqalah-feedback__row">
+                    <span class="qalqalah-feedback__arabic" dir="rtl" lang="ar">القلقلة</span>
+                    <span class="qalqalah-feedback__letters" dir="rtl" lang="ar" aria-label="Qalqalah letters">
+                        <span>ق</span><span>ط</span><span>ب</span><span>ج</span><span>د</span>
+                    </span>
+                </div>
+
+                <p class="qalqalah-feedback__status" id="quranLabStatus" role="status" aria-live="polite">Getting your recitation feedback ready…</p>
+                <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
+                <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
+                <p class="qalqalah-feedback__note">
+                    This check focuses on Qalqalah (القلقلة), the light bounce on ق، ط، ب، ج، د when they have sukun or when you stop on them. This automatic check may miss a bounce; no warning does not prove the sound was correct. Ask your teacher if unsure.
+                </p>
+                <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
+                    <button type="button" class="btn btn-secondary" id="quranLabSample" hidden>Play SDK sample clip</button>
+                    <pre id="quranLabDiagnosis" hidden></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reference -->
         <div class="card reference-card">
             <h3><i class="fas fa-headphones"></i> Reference</h3>
 
-            <h4 style="color: var(--primary-green); margin-bottom: 10px;">
+            <h4 style="margin-bottom: 10px;">
                 <i class="fas fa-volume-up"></i> Reference Audio
             </h4>
-            <p style="color: #444; margin-bottom: 10px; font-size: 0.95rem;">Sheikh Mishary Alafasy</p>
+            <p style="color: var(--sp-muted); margin-bottom: 10px; font-size: .85rem;">Sheikh Mishary Alafasy</p>
             <audio id="referenceAudio" controls class="audio-player"></audio>
 
-            <h4 style="color: var(--primary-green); margin: 20px 0 10px;">
+            <h4 style="margin: 20px 0 10px;">
                 <i class="fas fa-palette"></i> Tajweed Colors
             </h4>
             <div class="tajweed-colors">
@@ -533,63 +884,7 @@
                 </div>
             </div>
         </div>
-
-        <!-- Recording Card -->
-        <div class="card">
-            <h3><i class="fas fa-microphone"></i> Record Your Recitation</h3>
-            
-            <div class="recording-status" id="recordingStatus">
-                Ready to record
-            </div>
-
-            <div class="recording-timer" id="recordingTimer">00:00</div>
-
-            <button class="btn-record" id="recordBtn" onclick="toggleRecording()">
-                <i class="fas fa-microphone" id="recordIcon"></i>
-            </button>
-
-            <div id="audioPlayback" style="display: none;">
-                <h4 style="color: var(--primary-green); text-align: center; margin-bottom: 15px;">
-                    <i class="fas fa-check-circle"></i> Your Recording
-                </h4>
-                <audio id="audioPlayer" controls class="audio-player"></audio>
-                <div class="control-buttons">
-                    <button class="btn btn-secondary" onclick="deleteRecording()">
-                        <i class="fas fa-trash"></i> Discard take
-                    </button>
-                    <button type="button" class="btn btn-primary" id="retryPracticeSaveBtn" onclick="savePracticeRecording()" hidden>
-                        <i class="fas fa-upload"></i> Retry saving
-                    </button>
-                </div>
-            </div>
-
-            <div class="check-result-row" id="checkResultRow" hidden>
-                <button type="button" id="checkResultBtn" class="btn btn-secondary check-result-btn" onclick="viewPracticeResult()">
-                    <i class="fas fa-chart-column"></i> View result
-                </button>
-            </div>
-        </div>
-        
-</div>
-
-<section class="card quranlab-recitation" id="quranLabRecitation" aria-labelledby="quranLabHeading">
-    <div class="quranlab-recitation__header">
-        <div>
-            <h2 id="quranLabHeading">Qalqalah practice (القلقلة)</h2>
-            <p id="quranLabStatus" role="status" aria-live="polite">Getting your recitation feedback ready…</p>
-        </div>
-        <span class="quranlab-recitation__badge">For practice</span>
     </div>
-    <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
-    <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
-    <p class="quranlab-recitation__note">
-        This check focuses on Qalqalah (القلقلة), the light bounce in ق، ط، ب، ج، د. Use the notes to practise; your teacher can confirm your recitation.
-    </p>
-    <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
-        <button type="button" class="btn btn-secondary" id="quranLabSample" hidden>Play SDK sample clip</button>
-        <pre id="quranLabDiagnosis" hidden></pre>
-    </div>
-</section>
 
 <div class="analysis-modal" id="analysisModal" hidden>
     <div class="analysis-modal-panel" role="dialog" aria-modal="true" aria-labelledby="analysisModalTitle">
@@ -605,7 +900,6 @@
         </div>
         <div class="analysis-modal-body">
             <div id="detailedBreakdown" class="analysis-breakdown"></div>
-            <p id="practiceSaveNotice" class="alert alert-warning" role="alert" hidden></p>
             <div id="analysisResults" class="analysis-results"></div>
         </div>
         <div class="analysis-modal-footer">
@@ -618,8 +912,8 @@
 <div class="analyzing-overlay" id="analyzingOverlay">
     <div class="analyzing-content">
         <div class="analyzing-spinner"></div>
-        <h3 style="color: var(--primary-green);">Saving your recitation</h3>
-        <p style="color: #666;">Saving your recording and preparing your Qalqalah feedback…</p>
+        <h3 style="color: var(--sp-paper);">Saving your recitation</h3>
+        <p style="color: var(--sp-muted);">Saving your recording and preparing your Qalqalah feedback…</p>
     </div>
 </div>
 @endsection
@@ -697,7 +991,7 @@
         var uncheckedCount = locations.length - checked.length;
         message.textContent = findings.length
             ? findings.length + ' place(s) may need more Qalqalah practice.'
-            : 'We checked ' + checked.length + ' Qalqalah place(s). No clear issue stood out. Keep practising; this is not a teacher’s mark.';
+            : 'We checked ' + checked.length + ' Qalqalah place(s), but did not flag one. This does not confirm every bounce was correct.';
         if (uncheckedCount) {
             message.textContent += ' ' + uncheckedCount + ' other place(s) could not be checked.';
         }
@@ -957,7 +1251,7 @@
             
             document.getElementById('recordBtn').classList.remove('recording');
             document.getElementById('recordIcon').className = 'fas fa-microphone';
-            document.getElementById('recordingStatus').textContent = 'Saving your recording and preparing feedback…';
+            document.getElementById('recordingStatus').textContent = 'Saving your recording…';
             document.getElementById('recordingStatus').classList.remove('active');
             document.getElementById('recordBtn').disabled = true;
         }
@@ -1030,20 +1324,39 @@
     window.deleteRecording = deleteRecording;
 
     function showAnalysisError() {
+        var status = document.getElementById('recordingStatus');
+        status.textContent = 'Could not save this take. Your recording is still here.';
+        status.classList.remove('active');
+
         var saveNotice = document.getElementById('practiceSaveNotice');
         saveNotice.textContent = 'Your recording could not be saved. It is still on this page. Choose “Retry saving” or discard it.';
         saveNotice.hidden = false;
 
         var replaceButton = document.getElementById('replaceRecordingBtn');
-        replaceButton.textContent = 'Discard this take';
-        replaceButton.disabled = false;
-        document.getElementById('retryPracticeSaveBtn').hidden = false;
-        document.getElementById('retryPracticeSaveBtn').disabled = false;
+        if (replaceButton) {
+            replaceButton.textContent = 'Discard this take';
+            replaceButton.disabled = false;
+        }
+
+        var retryButton = document.getElementById('retryPracticeSaveBtn');
+        if (retryButton) {
+            retryButton.hidden = false;
+            retryButton.disabled = false;
+        }
+
         document.getElementById('recordBtn').disabled = true;
-        displayAnalysisResults(currentQuranLabReport || {
-            status: 'unavailable',
-            reason: null
-        });
+        // The result button is only for saved takes — showing it after a failed
+        // save contradicts the status and the retry notice.
+        var checkResultRow = document.getElementById('checkResultRow');
+        if (checkResultRow) checkResultRow.hidden = true;
+
+        var inlineResult = document.getElementById('quranLabResult');
+        if (inlineResult) {
+            renderPracticeQalqalahResult(currentQuranLabReport || {
+                status: 'unavailable',
+                reason: null
+            }, inlineResult);
+        }
     }
 
     function savePracticeRecording() {
@@ -1067,9 +1380,16 @@
         var overlay = document.getElementById('analyzingOverlay');
         var replaceButton = document.getElementById('replaceRecordingBtn');
         var retryButton = document.getElementById('retryPracticeSaveBtn');
+        var saveNotice = document.getElementById('practiceSaveNotice');
         overlay.classList.add('show');
+        document.getElementById('recordingStatus').textContent = 'Saving your recording…';
+        document.getElementById('recordingStatus').classList.remove('active');
+        if (saveNotice) saveNotice.hidden = true;
         if (replaceButton) replaceButton.disabled = true;
-        if (retryButton) retryButton.disabled = true;
+        if (retryButton) {
+            retryButton.hidden = true;
+            retryButton.disabled = true;
+        }
 
         try {
             if (quranLabAnalysisPromise) await quranLabAnalysisPromise;
@@ -1102,12 +1422,14 @@
                 status: 'unavailable',
                 reason: null
             };
-            document.getElementById('practiceSaveNotice').hidden = true;
-            document.getElementById('retryPracticeSaveBtn').hidden = true;
-            replaceButton.textContent = 'Delete saved take';
-            replaceButton.disabled = false;
+            if (saveNotice) saveNotice.hidden = true;
+            if (retryButton) retryButton.hidden = true;
+            if (replaceButton) {
+                replaceButton.textContent = 'Delete saved take';
+                replaceButton.disabled = false;
+            }
             document.getElementById('recordBtn').disabled = true;
-            document.getElementById('recordingStatus').textContent = 'Your recording has been saved.';
+            document.getElementById('recordingStatus').textContent = 'Saved. Review your recording and feedback below.';
             displayAnalysisResults(savedPracticeReport);
         } catch (error) {
             console.error('Practice save failed:', error);

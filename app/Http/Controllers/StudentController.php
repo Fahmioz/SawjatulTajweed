@@ -889,7 +889,9 @@ class StudentController extends Controller
 
         try {
             DB::transaction(function () use ($session, $audioPath, $disk) {
-                $session->delete();
+                if (!$session->delete()) {
+                    throw new \RuntimeException('The saved practice session could not be deleted.');
+                }
                 if ($disk->exists($audioPath) && !$disk->delete($audioPath)) {
                     throw new \RuntimeException('The saved practice audio could not be deleted.');
                 }
