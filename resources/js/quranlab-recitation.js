@@ -1,5 +1,6 @@
 import { TajweedClient } from '@quran-lab/tajweedformer';
 import { judgeTake } from './quranlab-engine.js';
+import { enrichQalqalahWithAcoustics } from './qalqalah-acoustic.js';
 
 const panel = document.getElementById('quranLabRecitation');
 const status = document.getElementById('quranLabStatus');
@@ -119,7 +120,7 @@ function baseReport(statusValue, reason = null) {
     };
 }
 
-async function evaluate(heads, info) {
+async function evaluate(heads, info, audio = null) {
     if (!Number.isInteger(info.surah) || !Number.isInteger(info.ayahFrom)
         || !Number.isInteger(info.ayahTo) || info.ayahFrom !== info.ayahTo) {
         return baseReport('heard-only', 'Record one verse at a time to receive recitation feedback.');
@@ -146,22 +147,55 @@ async function evaluate(heads, info) {
         optIn: OPT_IN,
     });
 
+    // Gate Qalqalah on the waveform: a recognised consonant only passes when
+    // the take also shows a closure dip followed by a release burst before the
+    // next unit. Frame timing is derived from the timing head so the spans
+    // line up with the retained samples.
+    if (audio?.samples?.length) {
+        const timingHead = heads.get ? heads.get('timing_log_probs') : heads.timing_log_probs;
+        const derivedFrameMs = timingHead?.frames
+            ? ((audio.samples.length / audio.sampleRate) * 1000) / timingHead.frames
+            : 20;
+        const frameMs = Number.isFinite(timingHead?.frameMs)
+            ? timingHead.frameMs
+            : derivedFrameMs >= 5 && derivedFrameMs <= 60 ? derivedFrameMs : 20;
+        enrichQalqalahWithAcoustics(result, audio.samples, audio.sampleRate, {
+            frameMs,
+            enabled: (calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off') !== 'off',
+        });
+    }
+
     return {
         ...baseReport('judged'),
         context: state.model.defaultContext,
         validation: 'unverified',
         check_status: {
             qalqalah: calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off',
+            qalqalah_acoustic: result.acoustic_qalqalah?.available ? 'verified' : 'unavailable',
         },
         result,
     };
 }
 
 async function finish(active) {
-    active.session.push(new Float32Array(Math.round(active.context.sampleRate * END_PADDING_MS / 1000)));
+    const sampleRate = active.sampleRate || active.context?.sampleRate || 16000;
+    const padding = new Float32Array(Math.round(sampleRate * END_PADDING_MS / 1000));
+    active.session.push(padding);
     const heads = await active.session.finish();
     if (active.context) await active.context.close();
-    const report = await evaluate(heads, active.info);
+
+    // Reassemble the exact mono samples that produced the heads so the
+    // acoustic Qalqalah check measures the same timeline the spans came from.
+    const chunks = [...(active.chunks || []), padding];
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const samples = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+        samples.set(chunk, offset);
+        offset += chunk.length;
+    }
+
+    const report = await evaluate(heads, active.info, { samples, sampleRate });
     report.heard_text = state.heardText;
     state.report = report;
     if (resultElement) renderResult(report, resultElement);
@@ -192,14 +226,17 @@ async function start(stream, info, callback) {
     const source = context.createMediaStreamSource(stream);
     const processor = context.createScriptProcessor(4096, 1, 1);
     const mutedOutput = context.createGain();
+    const chunks = [];
     mutedOutput.gain.value = 0;
     processor.onaudioprocess = (event) => {
-        session.push(event.inputBuffer.getChannelData(0).slice());
+        const chunk = event.inputBuffer.getChannelData(0).slice();
+        session.push(chunk.slice());
+        chunks.push(chunk);
     };
     source.connect(processor);
     processor.connect(mutedOutput);
     mutedOutput.connect(context.destination);
-    state.active = { session, context, source, processor, mutedOutput, info };
+    state.active = { session, context, source, processor, mutedOutput, info, chunks, sampleRate: context.sampleRate };
     setStatus('Listening to your recitation…');
     return null;
 }
@@ -260,7 +297,7 @@ async function analyzeBlob(blob, info, callback) {
         for (let offset = 0; offset < samples.length; offset += 4096) {
             session.push(samples.slice(offset, Math.min(offset + 4096, samples.length)));
         }
-        const report = await finish({ session, context, info });
+        const report = await finish({ session, context, info, chunks: [samples], sampleRate: context.sampleRate });
         return report;
     } catch (error) {
         if (context && context.state !== 'closed') await context.close();
@@ -287,19 +324,22 @@ function renderResult(report, target) {
 
     const result = report.result;
     const findings = [];
+    const unchecked = (result.qalqalah || []).filter((item) => item.verdict === 'unchecked').length;
     for (const item of result.qalqalah) {
-        if (!item.flagged.strict) continue;
+        if (!item.flagged?.strict && item.verdict !== 'weak') continue;
         const wordIndex = result.path_word[item.i];
         const location = Number.isInteger(wordIndex) && wordIndex >= 0
             ? `word ${wordIndex + 1}`
             : 'this part';
-        findings.push(`Qalqalah near ${location} may need more practice. Listen again for a clear, light bounce.`);
+        findings.push(`Weak or missing Qalqalah bounce detected near ${location}. Listen again for a clear, light bounce before the next sound.`);
     }
 
     heading.textContent = 'Qalqalah feedback';
     message.textContent = findings.length
-        ? `${findings.length} place(s) to review.`
-        : 'No issue was flagged by this check. That does not confirm every sound was recited correctly.';
+        ? `Weak or missing Qalqalah bounce detected in ${findings.length} place(s).`
+        : unchecked
+            ? `${unchecked} place(s) could not be acoustically checked. That does not confirm every bounce was correct.`
+            : 'No weak bounce was flagged. That does not confirm every sound was recited correctly.';
     target.append(heading, message);
     if (findings.length) {
         const list = document.createElement('ul');

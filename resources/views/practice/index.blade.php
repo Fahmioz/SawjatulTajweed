@@ -995,12 +995,16 @@
         var qalqalahLocations = qalqalah.filter(function(item) {
             return item && Number.isInteger(item.i);
         });
+        var qalqalahPassed = qalqalahLocations.filter(function(item) {
+            return item.verdict === 'pass';
+        });
+        var qalqalahFindings = qalqalahLocations.filter(function(item) {
+            return item.verdict === 'weak' || (item.flagged && item.flagged.strict === true);
+        });
         var qalqalahChecked = qalqalahLocations.filter(function(item) {
-            return Number.isFinite(item.p_burst);
+            return item.verdict === 'pass' || item.verdict === 'weak' || Number.isFinite(item.p_burst);
         });
-        var qalqalahFindings = qalqalahChecked.filter(function(item) {
-            return item.flagged && item.flagged.strict === true;
-        });
+        var qalqalahUnchecked = qalqalahLocations.length - qalqalahPassed.length - qalqalahFindings.length;
         var qalqalahSummary = report.check_status?.qalqalah === 'off'
             ? 'Qalqalah feedback is not available for this recitation.'
             : !qalqalahLocations.length
@@ -1008,13 +1012,19 @@
                 : !qalqalahChecked.length
                     ? 'We could not check the Qalqalah sound in this take. Try recording again.'
                     : qalqalahFindings.length
-                        ? qalqalahFindings.length + ' place(s) may need more Qalqalah practice.'
-                        : 'We checked ' + qalqalahChecked.length + ' Qalqalah place(s), but did not flag one. This does not confirm every bounce was correct.';
-        if (qalqalahLocations.length > qalqalahChecked.length) {
+                        ? 'Weak or missing Qalqalah bounce detected in ' + qalqalahFindings.length + ' place(s).'
+                        : qalqalahPassed.length === qalqalahLocations.length
+                            ? 'We checked ' + qalqalahPassed.length + ' Qalqalah place(s) and detected the release bounce.'
+                            : qalqalahPassed.length
+                                ? 'We detected the Qalqalah bounce in ' + qalqalahPassed.length + ' place(s).'
+                                : 'We checked ' + qalqalahChecked.length + ' Qalqalah place(s), but did not flag one. This does not confirm every bounce was correct.';
+        if (qalqalahUnchecked > 0 && qalqalahLocations.length > qalqalahChecked.length) {
             qalqalahSummary += ' Some other places could not be checked.';
+        } else if (qalqalahUnchecked > 0 && !qalqalahFindings.length && !qalqalahPassed.length) {
+            qalqalahSummary += ' Some places could not be acoustically checked.';
         }
         var qalqalahEntries = qalqalahFindings.map(function(item) {
-            return 'Listen again near ' + wordLocation(item.i) + ' for a clear, light Qalqalah bounce (قلقلة).';
+            return 'Weak or missing Qalqalah bounce detected near ' + wordLocation(item.i) + '. Listen again for a clear, light bounce (قلقلة) before the next sound.';
         });
         addSection('Qalqalah', qalqalahSummary, qalqalahEntries);
 

@@ -27,7 +27,7 @@
         if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
     }
     foreach (($quranLabEngine['qalqalah'] ?? []) as $item) {
-        if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible qalqalah signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+        if (!empty($item['flagged']['strict']) || ($item['verdict'] ?? '') === 'weak') $quranLabFindings[] = 'Weak or missing Qalqalah bounce detected at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
     }
     foreach (($quranLabEngine['gemination'] ?? []) as $item) {
         if (!empty($item['flagged']['strict'])) $quranLabFindings[] = 'Possible gemination signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';

@@ -119,7 +119,7 @@
         if (!empty($item['flagged']['strict'])) $findings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
     }
     foreach (($engine['qalqalah'] ?? []) as $item) {
-        if (!empty($item['flagged']['strict'])) $findings[] = 'Possible qalqalah signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+        if (!empty($item['flagged']['strict']) || ($item['verdict'] ?? '') === 'weak') $findings[] = 'Weak or missing Qalqalah bounce detected at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
     }
     foreach (($engine['gemination'] ?? []) as $item) {
         if (!empty($item['flagged']['strict'])) $findings[] = 'Possible gemination signal at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
