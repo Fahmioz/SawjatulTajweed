@@ -47,3 +47,5 @@ deploy.php
 /python/venv/
 /python/__pycache__/
 /python/*.pyc
+
+.github/skills/quranlab-sdk.checked

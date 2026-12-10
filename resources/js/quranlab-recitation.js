@@ -5,20 +5,20 @@ const panel = document.getElementById('quranLabRecitation');
 const status = document.getElementById('quranLabStatus');
 const heard = document.getElementById('quranLabHeard');
 const resultElement = document.getElementById('quranLabResult');
+const retryButton = document.getElementById('quranLabRetry');
+const retryHint = document.getElementById('quranLabRetryHint');
 const sampleButton = document.getElementById('quranLabSample');
 const debugPanel = document.getElementById('quranLabDebug');
 const diagnosis = document.getElementById('quranLabDiagnosis');
 const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'gem'];
 const END_PADDING_MS = 150;
-const OPT_IN = [
-    'vowel_sub', 'vowel_del', 'vowel_ins', 'short_to_long', 'long_to_short',
-    'cons_sub', 'cons_del', 'madd', 'qalqalah', 'gemination', 'word',
-];
+const OPT_IN = ['qalqalah'];
 
 const state = {
     client: null,
     model: null,
     active: null,
+    initializing: null,
     report: null,
     heardText: '',
     ready: Promise.resolve(false),
@@ -70,8 +70,10 @@ async function initialize() {
     }
 
     setStatus('Preparing your recitation feedback…');
-    await checkOrigin(key);
-    state.client = await TajweedClient.create({ key });
+    if (!state.client) {
+        await checkOrigin(key);
+        state.client = await TajweedClient.create({ key });
+    }
     setStatus('Getting the recitation checker ready…');
     await state.client.prefetch();
     state.model = await state.client.model();
@@ -125,31 +127,10 @@ async function evaluate(heads, info) {
 
     const reference = state.model.reference;
     await reference.fetch();
-    const [units, words] = await Promise.all([
-        reference.units(info.surah, info.ayahFrom),
-        reference.words(info.surah, info.ayahFrom),
-    ]);
-    const lengthening = [];
-    const geminate = [];
-    for (const word of words) {
-        word.flags.forEach((flags, index) => {
-            if (flags.geminate) geminate.push(word.offset + index);
-        });
-        for (const madd of word.madd) {
-            lengthening.push({
-                unit: word.offset + madd.unit,
-                class: madd.maddClass,
-                scoring: madd.accepted,
-                aared_at_stop: false,
-            });
-        }
-    }
-
+    const units = await reference.units(info.surah, info.ayahFrom);
     const input = {
         units: [...units.units],
         words: [...units.words],
-        lengthening,
-        geminate,
     };
     const calibration = {
         ...state.model.calibration.json,
@@ -169,6 +150,9 @@ async function evaluate(heads, info) {
         ...baseReport('judged'),
         context: state.model.defaultContext,
         validation: 'unverified',
+        check_status: {
+            qalqalah: calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off',
+        },
         result,
     };
 }
@@ -303,25 +287,16 @@ function renderResult(report, target) {
 
     const result = report.result;
     const findings = [];
-    for (const site of result.sites) {
-        for (const category of site.flagged.strict?.classes || []) {
-            findings.push(`A possible pronunciation difference was noticed at position ${site.i + 1}: ${category.replaceAll('_', ' ')}.`);
-        }
-    }
-    for (const item of result.madd.items) {
-        if (item.flagged.strict) findings.push(`The length of a madd may need review near position ${item.i + 1}.`);
-    }
     for (const item of result.qalqalah) {
-        if (item.flagged.strict) findings.push(`A Qalqalah bounce may need practice near position ${item.i + 1}.`);
-    }
-    for (const item of result.gemination) {
-        if (item.flagged.strict) findings.push(`A doubled letter may need review near position ${item.i + 1}.`);
-    }
-    for (const item of result.words) {
-        if (item.flagged.strict) findings.push(`Word ${item.i + 1} may need another listen.`);
+        if (!item.flagged.strict) continue;
+        const wordIndex = result.path_word[item.i];
+        const location = Number.isInteger(wordIndex) && wordIndex >= 0
+            ? `word ${wordIndex + 1}`
+            : 'this part';
+        findings.push(`Qalqalah near ${location} may need more practice. Listen again for a clear, light bounce.`);
     }
 
-    heading.textContent = 'Recitation feedback';
+    heading.textContent = 'Qalqalah feedback';
     message.textContent = findings.length
         ? `${findings.length} place(s) to review.`
         : 'No issue was flagged by this check. That does not confirm every sound was recited correctly.';
@@ -357,6 +332,45 @@ async function showDiagnosis() {
     }
 }
 
+function initializeSafely() {
+    if (state.initializing) return state.initializing;
+
+    state.readyResolved = false;
+    state.readyValue = false;
+    if (retryButton) {
+        retryButton.hidden = true;
+        retryButton.disabled = true;
+    }
+    if (retryHint) retryHint.hidden = true;
+
+    const attempt = initialize()
+        .then((ready) => {
+            state.readyResolved = true;
+            state.readyValue = ready;
+            return ready;
+        })
+        .catch(async (error) => {
+            state.readyResolved = true;
+            state.readyValue = false;
+            showFailure('initialization failed', error);
+            await showDiagnosis();
+            if (retryButton) {
+                retryButton.hidden = false;
+                retryButton.disabled = false;
+            }
+            if (retryHint) retryHint.hidden = false;
+            return false;
+        })
+        .finally(() => {
+            state.initializing = null;
+        });
+
+    state.initializing = attempt;
+    state.ready = attempt;
+    api.ready = attempt;
+    return attempt;
+}
+
 async function playSampleClip() {
     if (!(await state.ready) || !state.model) return;
     const clip = state.model.sampleClips[0];
@@ -382,6 +396,7 @@ async function playSampleClip() {
 
 const api = {
     ready: null,
+    retry: initializeSafely,
     start: startSafely,
     stop,
     analyzeBlob,
@@ -395,17 +410,7 @@ const api = {
     },
 };
 
-api.ready = state.ready = initialize()
-    .then((ready) => {
-        state.readyResolved = true;
-        state.readyValue = ready;
-        return ready;
-    })
-    .catch((error) => {
-        state.readyResolved = true;
-        showFailure('initialization failed', error);
-        return false;
-    });
-
+retryButton?.addEventListener('click', initializeSafely);
+api.ready = state.ready = initializeSafely();
 sampleButton?.addEventListener('click', playSampleClip);
 window.QuranLabRecitation = api;

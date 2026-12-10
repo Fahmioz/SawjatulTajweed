@@ -612,6 +612,7 @@
 
     /* Qalqalah feedback — sits at the bottom of the practice workspace */
     .qalqalah-feedback { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--sp-line); }
+    .qalqalah-feedback [hidden] { display: none !important; }
     .qalqalah-feedback__top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .practice-grid .card h3.qalqalah-feedback__title {
         color: var(--sp-paper);
@@ -824,10 +825,12 @@
                 </div>
 
                 <p class="qalqalah-feedback__status" id="quranLabStatus" role="status" aria-live="polite">Getting your recitation feedback ready…</p>
+                <button type="button" class="btn btn-secondary" id="quranLabRetry" hidden disabled>Try loading feedback again</button>
+                <p class="qalqalah-feedback__note" id="quranLabRetryHint" hidden>If it keeps failing, check your internet connection and try again in a minute.</p>
                 <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
                 <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
                 <p class="qalqalah-feedback__note">
-                    This check focuses on Qalqalah (القلقلة), the light bounce on ق، ط، ب، ج، د when they have sukun or when you stop on them. This automatic check may miss a bounce; no warning does not prove the sound was correct. Ask your teacher if unsure.
+                    Qalqalah (القلقلة) is the light bounce on ق، ط، ب، ج، د when they have sukun or when you stop on them. These automatic checks are still being evaluated and may miss issues; no warning does not prove the sound was correct. Ask your teacher if unsure.
                 </p>
                 <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
                     <button type="button" class="btn btn-secondary" id="quranLabSample" hidden>Play SDK sample clip</button>
@@ -946,73 +949,75 @@
         if (!target) return;
         target.replaceChildren();
 
-        var heading = document.createElement('strong');
-        var message = document.createElement('p');
         if (!report || report.status !== 'judged' || !report.result) {
-            heading.textContent = 'Qalqalah feedback is unavailable';
-            message.textContent = report && report.status === 'heard-only'
+            var unavailable = document.createElement('p');
+            unavailable.textContent = report && report.status === 'heard-only'
                 ? 'Record one verse at a time to receive Qalqalah feedback.'
                 : 'We could not check Qalqalah in this recording. You can still keep your recording.';
-            target.append(heading, message);
+            target.appendChild(unavailable);
             return;
         }
 
-        var qalqalah = report.result.qalqalah;
-        if (!Array.isArray(qalqalah)) {
-            heading.textContent = 'Qalqalah feedback is unavailable';
-            message.textContent = 'We could not check Qalqalah in this recording.';
-            target.append(heading, message);
-            return;
-        }
-
-        var locations = qalqalah.filter(function(item) {
-            return item && Number.isInteger(item.i);
-        });
-        var checked = locations.filter(function(item) {
-            return Number.isFinite(item.p_burst);
-        });
-        var findings = checked.filter(function(item) {
-            return item.flagged && item.flagged.strict === true;
-        });
-        heading.textContent = 'Qalqalah feedback';
-
-        if (!locations.length) {
-            message.textContent = 'No Qalqalah places were available to check in this verse.';
-            target.append(heading, message);
-            return;
-        }
-
-        if (!checked.length) {
-            message.textContent = 'We could not check the Qalqalah sound in this take. Try recording again.';
-            target.append(heading, message);
-            return;
-        }
-
-        var uncheckedCount = locations.length - checked.length;
-        message.textContent = findings.length
-            ? findings.length + ' place(s) may need more Qalqalah practice.'
-            : 'We checked ' + checked.length + ' Qalqalah place(s), but did not flag one. This does not confirm every bounce was correct.';
-        if (uncheckedCount) {
-            message.textContent += ' ' + uncheckedCount + ' other place(s) could not be checked.';
-        }
-
-        var list = document.createElement('ul');
-        list.className = 'quranlab-qalqalah-signals';
-        findings.forEach(function(item) {
-            var wordIndex = Number.isInteger(item.i)
+        function wordLocation(index) {
+            var wordIndex = Number.isInteger(index)
                 && Array.isArray(report.result.path_word)
-                ? report.result.path_word[item.i]
+                ? report.result.path_word[index]
                 : null;
-            var location = Number.isInteger(wordIndex) && wordIndex >= 0
+            return Number.isInteger(wordIndex) && wordIndex >= 0
                 ? 'word ' + (wordIndex + 1)
                 : 'this part';
-            var entry = document.createElement('li');
-            entry.className = 'quranlab-qalqalah-signal';
-            entry.textContent = 'Listen again near ' + location + ' for a clear, light Qalqalah bounce (قلقلة).';
-            list.appendChild(entry);
+        }
+
+        function addSection(title, summary, entries) {
+            var section = document.createElement('section');
+            var heading = document.createElement('h3');
+            var message = document.createElement('p');
+            heading.textContent = title;
+            message.textContent = summary;
+            section.append(heading, message);
+
+            if (entries.length) {
+                var list = document.createElement('ul');
+                list.className = 'quranlab-qalqalah-signals';
+                entries.forEach(function(text) {
+                    var entry = document.createElement('li');
+                    entry.className = 'quranlab-qalqalah-signal';
+                    entry.textContent = text;
+                    list.appendChild(entry);
+                });
+                section.appendChild(list);
+            }
+
+            target.appendChild(section);
+        }
+
+        var qalqalah = Array.isArray(report.result.qalqalah) ? report.result.qalqalah : [];
+        var qalqalahLocations = qalqalah.filter(function(item) {
+            return item && Number.isInteger(item.i);
         });
-        target.append(heading, message);
-        if (findings.length) target.appendChild(list);
+        var qalqalahChecked = qalqalahLocations.filter(function(item) {
+            return Number.isFinite(item.p_burst);
+        });
+        var qalqalahFindings = qalqalahChecked.filter(function(item) {
+            return item.flagged && item.flagged.strict === true;
+        });
+        var qalqalahSummary = report.check_status?.qalqalah === 'off'
+            ? 'Qalqalah feedback is not available for this recitation.'
+            : !qalqalahLocations.length
+                ? 'No Qalqalah places were available to check in this verse.'
+                : !qalqalahChecked.length
+                    ? 'We could not check the Qalqalah sound in this take. Try recording again.'
+                    : qalqalahFindings.length
+                        ? qalqalahFindings.length + ' place(s) may need more Qalqalah practice.'
+                        : 'We checked ' + qalqalahChecked.length + ' Qalqalah place(s), but did not flag one. This does not confirm every bounce was correct.';
+        if (qalqalahLocations.length > qalqalahChecked.length) {
+            qalqalahSummary += ' Some other places could not be checked.';
+        }
+        var qalqalahEntries = qalqalahFindings.map(function(item) {
+            return 'Listen again near ' + wordLocation(item.i) + ' for a clear, light Qalqalah bounce (قلقلة).';
+        });
+        addSection('Qalqalah', qalqalahSummary, qalqalahEntries);
+
     }
 
     function openAnalysisModal() {
