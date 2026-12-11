@@ -36,7 +36,7 @@ export const MADD_SPEED_TABLE = {
 };
 
 export const MADD_MIN_SECONDS = {
-    ignoreBelow: 0.45, // normal short vowels — not a Madd hold
+    ignoreBelow: 0.44, // normal short vowels — not a Madd hold
     two: 0.45, // Madd Asli / Silah (2 harakah) minimum
     fourFive: 1.0, // Madd Ja'iz / Wajib (4-5 harakah) minimum
     six: 1.8, // Madd Lazim / 'Arid (6 harakah) minimum

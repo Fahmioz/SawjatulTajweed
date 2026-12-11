@@ -29,12 +29,17 @@
 .submission-page [hidden] { display: none !important; }
 .submission-page.container-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.12fr) minmax(320px, .88fr);
-    gap: clamp(18px, 2.4vw, 30px);
+    grid-template-columns: minmax(0, 1.08fr) minmax(320px, .92fr);
+    gap: clamp(16px, 2vw, 24px);
     align-items: start;
 }
 .submission-page .assignment-info-column,
-.submission-page .submission-column { min-width: 0; display: flex; flex-direction: column; gap: clamp(16px, 2vw, 24px); }
+.submission-page .submission-column {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
 
 /* Shared card surfaces */
 .submission-page .assignment-header-card,
@@ -53,21 +58,99 @@
 .submission-page .assignment-header-card,
 .submission-page .info-card,
 .submission-page .tajweed-rules-card,
-.submission-page .submission-card { padding: clamp(18px, 2.3vw, 28px); }
-.submission-page .submission-card { position: sticky; top: 24px; }
+.submission-page .submission-card { padding: clamp(14px, 1.8vw, 22px); }
+.submission-page .submission-card,
+.submission-page .assignment-info-column .verses-card {
+    position: sticky;
+    top: 20px;
+    z-index: 2;
+}
+.submission-page .assignment-info-column .verses-card { background: var(--submit-panel); }
 .submission-page .info-card + .info-card,
 .submission-page .info-card + .tajweed-rules-card { margin-top: 0; }
 .submission-page .current-submission-card { background: rgba(5, 10, 22, .50); }
 .submission-page .reference-material-card { border-color: rgba(233, 185, 110, .18); }
+
+/* Single row-based assignment workspace card */
+.submission-page .assignment-workspace-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--submit-line);
+    border-radius: var(--submit-radius);
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, .018), transparent 38%),
+        var(--submit-panel);
+    box-shadow: var(--submit-shadow);
+    color: var(--submit-paper);
+}
+.submission-page .assignment-info-column .assignment-workspace-card {
+    position: sticky;
+    top: 20px;
+    z-index: 2;
+}
+.submission-page .workspace-row { padding: clamp(16px, 2vw, 22px); }
+.submission-page .workspace-row + .workspace-row { border-top: 1px solid var(--submit-line); }
+.submission-page .workspace-row--heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px 16px;
+}
+.submission-page .workspace-heading-main { min-width: 0; }
+.submission-page .workspace-row--heading .back-link { grid-column: 2; grid-row: 1; }
+.submission-page .workspace-row--heading .assignment-meta { grid-column: 1 / -1; }
+.submission-page .assignment-workspace-card h1 {
+    margin: 0;
+    color: var(--submit-paper-bright);
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(1.4rem, 2.6vw, 2rem);
+    font-weight: 700;
+    letter-spacing: -.04em;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+}
+.submission-page .workspace-row-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--submit-gold);
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+.submission-page .workspace-row-label i { flex: 0 0 auto; }
+.submission-page .instructions-text {
+    margin: 0;
+    color: var(--submit-paper);
+    font-size: .9rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+.submission-page .workspace-row--verses .verses-display {
+    margin-top: 0;
+    padding: 4px 0 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: clamp(1.6rem, 2.5vw, 2.25rem);
+    line-height: 2.1;
+}
+.submission-page .workspace-row--verses .verse-translation {
+    margin-top: 12px;
+    padding-top: 12px;
+}
 
 /* Header + assignment metadata */
 .submission-page .assignment-header-top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 18px;
+    gap: 14px;
     flex-wrap: wrap;
-    margin-bottom: 20px;
+    margin-bottom: 14px;
 }
 .submission-page .assignment-title-copy { min-width: min(100%, 280px); flex: 1 1 300px; }
 .submission-page .assignment-eyebrow {
@@ -149,7 +232,7 @@
 .submission-page .info-card-title i,
 .submission-page .submission-card-title i { color: var(--submit-gold); flex: 0 0 auto; }
 .submission-page .instructions-box {
-    padding: clamp(14px, 2vw, 18px);
+    padding: clamp(12px, 1.6vw, 16px);
     border: 1px solid var(--submit-line);
     border-radius: 14px;
     background: var(--submit-panel-3);
@@ -179,8 +262,8 @@
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    margin-top: 16px;
-    padding: clamp(20px, 3vw, 30px);
+    margin-top: 12px;
+    padding: clamp(16px, 2.2vw, 24px);
     border: 1px solid rgba(233, 185, 110, .30);
     border-radius: 15px;
     background:
@@ -192,9 +275,9 @@
     text-align: center;
     unicode-bidi: plaintext;
     font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
-    font-size: clamp(1.55rem, 3vw, 2.35rem);
+    font-size: clamp(1.55rem, 2.6vw, 2.2rem);
     font-weight: 400;
-    line-height: 2.25;
+    line-height: 2;
     letter-spacing: 0;
     word-spacing: .04em;
     overflow-wrap: break-word;
@@ -295,7 +378,7 @@
 .submission-page .material-view-all span { min-width: 0; overflow-wrap: break-word; }
 
 /* Submission method choice — no stark white cards */
-.submission-page .method-choice { margin: 0 0 clamp(20px, 2.5vw, 26px); padding: 0; border: 0; min-width: 0; }
+.submission-page .method-choice { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
 .submission-page .method-choice-label {
     display: block;
     margin-bottom: 13px;
@@ -359,7 +442,7 @@
 .submission-page .method-description { display: block; color: var(--submit-muted); font-size: .82rem; font-weight: 500; line-height: 1.5; overflow-wrap: break-word; }
 
 /* Recording panel */
-.submission-page .recording-interface { margin-bottom: 20px; }
+.submission-page .recording-interface { margin-bottom: 14px; }
 .submission-page .recording-status {
     display: flex;
     align-items: center;
@@ -407,11 +490,11 @@
 .submission-page .btn-record-stop {
     width: auto;
     height: auto;
-    min-height: 48px;
+    min-height: 42px;
     max-width: 100%;
     min-width: 0;
     margin: 0;
-    padding: 11px 15px;
+    padding: 9px 14px;
     border-radius: 12px;
     display: inline-flex;
     align-items: center;
@@ -451,12 +534,41 @@
 .submission-page .btn-delete i { flex: 0 0 auto; }
 
 /* Audio preview */
-.submission-page .audio-playback { margin-top: 18px; padding: 15px; border: 1px solid var(--submit-line); border-radius: 14px; background: var(--submit-panel-3); }
-.submission-page .playback-title { margin-bottom: 10px; color: var(--submit-gold-soft); font-size: .84rem; font-weight: 750; }
-.submission-page .audio-playback .btn-delete { margin-top: 12px; width: 100%; border-color: rgba(255, 139, 128, .30); background: rgba(255, 139, 128, .08); color: var(--submit-danger); }
+.submission-page .audio-playback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 13px;
+    border: 1px solid var(--submit-line);
+    border-radius: 14px;
+    background: var(--submit-panel-3);
+}
+.submission-page .playback-title { flex: 1 1 100%; margin-bottom: 2px; color: var(--submit-gold-soft); font-size: .82rem; font-weight: 750; }
+.submission-page .audio-playback .btn-delete {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 38px;
+    padding: 7px 12px;
+    border-color: rgba(255, 139, 128, .30);
+    background: rgba(255, 139, 128, .08);
+    color: var(--submit-danger);
+    font-size: .78rem;
+}
 .submission-page .audio-player,
-.submission-page audio { display: block; width: 100%; max-width: 100%; min-height: 44px; margin-top: 10px; border-radius: 11px; }
-.submission-page .current-submission-card .audio-player { margin-top: 14px; }
+.submission-page audio {
+    display: block;
+    flex: 1 1 240px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    margin-top: 0;
+    border: 1px solid var(--submit-line);
+    border-radius: 10px;
+}
+.submission-page .current-submission-card .audio-player { margin-top: 10px; }
 
 /* Upload */
 .submission-page .upload-interface { padding: clamp(18px, 2.5vw, 24px); border: 1px dashed rgba(233, 185, 110, .30); border-radius: 14px; background: var(--submit-panel-3); text-align: center; }
@@ -480,8 +592,8 @@
 .submission-page textarea { width: 100%; min-height: 190px; resize: vertical; color: var(--submit-paper); }
 
 /* Final + remove actions */
-.submission-page .form-actions { display: flex; align-items: stretch; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.submission-page .form-actions .btn-submit { width: 100%; min-width: 0; }
+.submission-page .form-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.submission-page .form-actions .btn-submit { width: auto; min-width: 190px; border-color: rgba(233, 185, 110, .45); }
 .submission-page .form-actions > .btn-delete { width: 100%; margin: 0; border-color: rgba(255, 139, 128, .30); background: rgba(255, 139, 128, .08); color: var(--submit-danger); }
 .submission-page .form-actions > .btn-delete:hover { border-color: rgba(255, 139, 128, .48); background: rgba(255, 139, 128, .13); color: #ffd3cd; }
 .submission-page .submission-card > .form-actions { margin-top: 14px; }
@@ -617,17 +729,17 @@
 
 /* Quran Lab reports recognition output only; it is not the assignment judge. */
 .submission-page .quranlab-recitation {
-    margin-top: 18px;
-    padding: 16px;
+    margin-top: 14px;
+    padding: 14px;
     border: 1px solid var(--submit-line);
     border-radius: 14px;
     background: var(--submit-panel-3);
 }
 .submission-page .quranlab-recitation__header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
 }
 .submission-page .quranlab-recitation h3 {
@@ -644,27 +756,100 @@
 }
 .submission-page .quranlab-recitation__controls {
     display: flex;
+    align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     flex-wrap: wrap;
 }
+.submission-page .quranlab-recitation__badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 5px 10px;
+    border: 1px solid var(--submit-line);
+    border-radius: 999px;
+    background: rgba(233, 185, 110, .07);
+    color: var(--submit-gold-soft);
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
 .submission-page .quranlab-recitation__controls button,
 .submission-page .quranlab-recitation__debug button {
-    min-height: 38px;
-    padding: 8px 12px;
+    min-height: 36px;
+    padding: 7px 11px;
     font-size: .76rem;
 }
+.submission-page .quranlab-recitation__controls #showResultBtn {
+    border-color: rgba(233, 185, 110, .34);
+    background: rgba(233, 185, 110, .10);
+    color: var(--submit-gold-soft);
+}
+.submission-page .quranlab-recitation__controls #showResultBtn[hidden] { display: none !important; }
+.submission-page .quranlab-spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-top: 6px;
+    border-radius: 50%;
+    border: 2px solid rgba(233, 185, 110, .25);
+    border-top-color: var(--submit-gold, #e9b96e);
+    animation: quranlab-spin .8s linear infinite;
+}
+.submission-page .quranlab-spinner[hidden] { display: none !important; }
+.submission-page .quranlab-spinner--large { width: 42px; height: 42px; border-width: 4px; margin-top: 0; }
+.submission-page .quranlab-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 42px 16px;
+    text-align: center;
+    color: #17313a;
+}
+.submission-page .quranlab-loading[hidden] { display: none !important; }
+.submission-page .quranlab-loading p { margin: 0; font-size: .95rem; }
+@keyframes quranlab-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .submission-page .quranlab-spinner { animation: none; }
+}
 .submission-page .quranlab-recitation__heard {
-    min-height: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 10px;
+    min-height: 52px;
     margin-top: 12px;
-    padding: 10px 12px;
+    padding: 11px 12px;
     border: 1px solid var(--submit-line);
     border-radius: 10px;
     background: rgba(3, 7, 16, .42);
     color: var(--submit-paper-bright);
     font-family: 'Amiri', serif;
-    font-size: 1.25rem;
-    line-height: 1.9;
-    overflow-wrap: anywhere;
+    font-size: 1.18rem;
+    line-height: 1.7;
+    text-align: center;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+.submission-page .quranlab-heard-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: 4px 9px;
+    border: 1px solid var(--submit-line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--submit-paper-bright);
+    font-size: clamp(1.04rem, 1.6vw, 1.22rem);
+    font-weight: 500;
+    line-height: 1.7;
+    white-space: nowrap;
 }
 .submission-page .quranlab-recitation__debug {
     display: flex;
@@ -839,7 +1024,8 @@
 /* Responsive */
 @media (max-width: 1120px) {
     .submission-page.container-grid { grid-template-columns: 1fr; }
-    .submission-page .submission-card { position: static; }
+    .submission-page .submission-card,
+    .submission-page .assignment-info-column .assignment-workspace-card { position: static; }
     .submission-page .submission-column { width: 100%; }
 }
 
@@ -849,7 +1035,10 @@
     .submission-page .tajweed-rules-card,
     .submission-page .submission-card { padding: 17px; border-radius: 17px; }
     .submission-page .assignment-header-top { align-items: stretch; }
-    .submission-page .back-link { width: 100%; }
+    .submission-page .workspace-row--heading { grid-template-columns: 1fr; }
+    .submission-page .workspace-row--heading .back-link,
+    .submission-page .workspace-row--heading .assignment-meta { grid-column: 1; }
+    .submission-page .workspace-row--heading .back-link { grid-row: auto; justify-self: start; width: 100%; }
     .submission-page .verses-display { padding: 20px 15px; line-height: 2.12; }
     .submission-page .control-buttons { grid-template-columns: 1fr; }
     .submission-page .form-actions { justify-content: stretch; }

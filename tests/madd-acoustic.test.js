@@ -304,7 +304,7 @@ test('subscript waw after pronoun is a 2-harakah Madd Silah', () => {
         expectedText: 'عَلَيْهِۦ',
     });
     assert.equal(rushedResult.madd.items[0].verdict, 'weak');
-    assert.equal(rushedResult.madd.items[0].verdict_reason, 'missed');
+    assert.equal(rushedResult.madd.items[0].verdict_reason, 'too_short');
 });
 
 test('decaying 4-second hold is measured in full and flagged too long', () => {

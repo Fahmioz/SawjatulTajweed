@@ -13,6 +13,8 @@
     var recordingInterval = null;
     var recordingSeconds = 0;
     var analysisPromise = null;
+    var lastReport = null;
+    var autoOpenModal = true;
 
     function quranLab() {
         return window.QuranLabRecitation || null;
@@ -23,10 +25,58 @@
             surah: Number(CONFIG.surahNumber),
             ayahFrom: Number(CONFIG.ayahFrom),
             ayahTo: Number(CONFIG.ayahTo),
+            expectedText: CONFIG.expectedText || '',
         };
     }
 
+    function setShowResultVisible(visible) {
+        var button = document.getElementById('showResultBtn');
+        if (button) button.hidden = !visible;
+    }
+
+    function openSubmissionResultModal() {
+        var modal = document.getElementById('submissionResultModal');
+        var target = document.getElementById('submissionAnalysisResults');
+        if (!modal || !lastReport || !target || !quranLab()) return;
+        quranLab().renderResult(lastReport, target);
+        modal.hidden = false;
+        document.body.classList.add('analysis-modal-open');
+    }
+
+    function closeSubmissionResultModal() {
+        var modal = document.getElementById('submissionResultModal');
+        if (modal) modal.hidden = true;
+        document.body.classList.remove('analysis-modal-open');
+    }
+
+    function setAnalysisLoading(loading) {
+        var spinner = document.getElementById('quranLabSpinner');
+        var loadingEl = document.getElementById('submissionAnalysisLoading');
+        var resultsEl = document.getElementById('submissionAnalysisResults');
+        if (spinner) spinner.hidden = !loading;
+        if (loadingEl) loadingEl.hidden = !loading;
+        if (resultsEl) resultsEl.hidden = !!loading;
+        // Full-screen loader, same design as page navigation.
+        if (loading) {
+            if (typeof window.showPageLoader === 'function') {
+                window.showPageLoader('Checking your recitation…');
+            }
+        } else if (typeof window.hidePageLoader === 'function') {
+            window.hidePageLoader();
+        }
+    }
+
+    function openSubmissionLoadingModal() {
+        var modal = document.getElementById('submissionResultModal');
+        if (!modal) return;
+        setAnalysisLoading(true);
+        modal.hidden = false;
+        document.body.classList.add('analysis-modal-open');
+    }
+
     function storeReport(report) {
+        setAnalysisLoading(false);
+        lastReport = report || null;
         var analysis = document.getElementById('quranlabAnalysis');
         var transcription = document.getElementById('transcriptionInput');
         if (analysis) {
@@ -34,6 +84,10 @@
         }
         if (transcription) {
             transcription.value = report && report.heard_text ? report.heard_text : '';
+        }
+        setShowResultVisible(!!lastReport);
+        if (lastReport && autoOpenModal) {
+            openSubmissionResultModal();
         }
         return report;
     }
@@ -71,6 +125,10 @@
             var analysisInput = document.getElementById('quranlabAnalysis');
             if (heardInput) heardInput.value = '';
             if (analysisInput) analysisInput.value = '';
+            lastReport = null;
+            setShowResultVisible(false);
+            setAnalysisLoading(false);
+            closeSubmissionResultModal();
             if (quranLab()) {
                 quranLab().clear();
                 await quranLab().start(audioStream, recitationInfo());
@@ -128,14 +186,18 @@
     function stopRecording() {
         if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
         if (quranLab()) {
+            setAnalysisLoading(true);
             analysisPromise = quranLab().stop()
                 .then(storeReport)
                 .catch(function (error) {
                     console.error('Quran Lab recording check failed:', error);
+                    closeSubmissionResultModal();
+                    setShowResultVisible(false);
                     return null;
                 })
                 .finally(function () {
                     analysisPromise = null;
+                    setAnalysisLoading(false);
                 });
         }
         stopStreams();
@@ -181,6 +243,10 @@
             status.textContent = 'Ready to record';
             status.style.color = '#a5afc4';
         }
+        lastReport = null;
+        setShowResultVisible(false);
+        setAnalysisLoading(false);
+        closeSubmissionResultModal();
         if (quranLab()) quranLab().clear();
     }
 
@@ -230,14 +296,18 @@
 
         if (label) label.textContent = 'Selected: ' + file.name + ' (' + (file.size / 1024 / 1024).toFixed(2) + ' MB)';
         if (!quranLab()) return;
+        setAnalysisLoading(true);
         analysisPromise = quranLab().analyzeBlob(file, recitationInfo())
             .then(storeReport)
             .catch(function (error) {
                 console.error('Quran Lab file check failed:', error);
+                closeSubmissionResultModal();
+                setShowResultVisible(false);
                 return null;
             })
             .finally(function () {
                 analysisPromise = null;
+                setAnalysisLoading(false);
             });
     }
 
@@ -247,6 +317,7 @@
         form.addEventListener('submit', async function (event) {
             if (IS_VOICE && mediaRecorder && mediaRecorder.state === 'recording') {
                 event.preventDefault();
+                autoOpenModal = false; // submitting now — don't flash the feedback modal
                 stopRecording();
                 if (analysisPromise) await analysisPromise;
                 form.requestSubmit(event.submitter);
@@ -254,6 +325,7 @@
             }
             if (IS_VOICE && analysisPromise) {
                 event.preventDefault();
+                autoOpenModal = false;
                 var submitter = event.submitter;
                 await analysisPromise;
                 form.requestSubmit(submitter);
@@ -295,5 +367,10 @@
     window.showRecordingInterface = showRecordingInterface;
     window.showUploadInterface = showUploadInterface;
     window.showFileName = showFileName;
+    window.openSubmissionResultModal = openSubmissionResultModal;
+    window.closeSubmissionResultModal = closeSubmissionResultModal;
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeSubmissionResultModal();
+    });
     window.addEventListener('DOMContentLoaded', wireForm);
 })();

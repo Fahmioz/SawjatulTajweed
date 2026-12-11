@@ -8,7 +8,7 @@
 @endsection
 
 @section('page-styles')
-    <link rel="stylesheet" href="{{ asset('css/submit-assignment.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('css/submit-assignment.css') }}?v=8">
     <link rel="stylesheet" href="{{ asset('css/assignment-show.css') }}?v=4">
 @endsection
 
@@ -16,9 +16,9 @@
 <div class="container-grid submission-page">
     <!-- LEFT COLUMN - Assignment Info -->
     <div class="assignment-info-column">
-        <div class="assignment-header-card">
-            <div class="assignment-header-top">
-                <div class="assignment-title-copy">
+        <div class="assignment-workspace-card">
+            <div class="workspace-row workspace-row--heading">
+                <div class="workspace-heading-main">
                     <span class="assignment-eyebrow"><i class="fas fa-book-quran"></i> Assignment workspace</span>
                     <h1>{{ $assignment->surah ? $assignment->surah . ' ' . $assignment->start_verse . '-' . ($assignment->end_verse ?? $assignment->start_verse) : 'Assignment' }}</h1>
                 </div>
@@ -26,55 +26,52 @@
                     <i class="fas fa-arrow-left"></i>
                     Back to Classroom
                 </a>
-            </div>
-            
-            <div class="assignment-meta">
-                <div class="meta-item-highlight">
-                    <i class="fas fa-calendar"></i>
-                    Due: {{ \Carbon\Carbon::parse($assignment->due_date)->format('M d, Y g:i A') }}
+                <div class="assignment-meta">
+                    <div class="meta-item-highlight">
+                        <i class="fas fa-calendar"></i>
+                        Due: {{ \Carbon\Carbon::parse($assignment->due_date)->format('M d, Y g:i A') }}
+                    </div>
+                    <div class="meta-item-highlight">
+                        <i class="fas fa-star"></i>
+                        {{ $assignment->total_marks }} Points
+                    </div>
                 </div>
-                <div class="meta-item-highlight">
-                    <i class="fas fa-star"></i>
-                    {{ $assignment->total_marks }} Points
+            </div>
+
+            @if($assignment->instructions)
+            <div class="workspace-row workspace-row--instructions">
+                <div class="workspace-row-label">
+                    <i class="fas fa-info-circle"></i>
+                    Instructions
                 </div>
+                <div class="instructions-text">{{ $assignment->instructions }}</div>
             </div>
-        </div>
-        
-        @if($assignment->instructions)
-        <div class="info-card">
-            <div class="info-card-title">
-                <i class="fas fa-info-circle"></i>
-                Instructions
-            </div>
-            <div class="instructions-box">
-                {{ $assignment->instructions }}
-            </div>
-        </div>
-        @endif
-        
-        @if($verses)
-        @php
-            $verseDisplay = is_array($verses) ? $verses : ['arabic_html' => (string) $verses, 'arabic_plain' => (string) $verses, 'translation' => ''];
-        @endphp
-        <div class="info-card">
-            <div class="info-card-title">
-                <i class="fas fa-book-quran"></i>
-                Verses to Recite
-            </div>
-            <div class="verses-display" dir="rtl" lang="ar">
-                @if(!empty($verseDisplay['arabic_html']))
-                    {!! $verseDisplay['arabic_html'] !!}
-                @else
-                    {!! nl2br(e($verseDisplay['arabic_plain'] ?? '')) !!}
+            @endif
+
+            @if($verses)
+            @php
+                $verseDisplay = is_array($verses) ? $verses : ['arabic_html' => (string) $verses, 'arabic_plain' => (string) $verses, 'translation' => ''];
+            @endphp
+            <div class="workspace-row workspace-row--verses">
+                <div class="workspace-row-label">
+                    <i class="fas fa-book-quran"></i>
+                    Verses to Recite
+                </div>
+                <div class="verses-display" dir="rtl" lang="ar">
+                    @if(!empty($verseDisplay['arabic_html']))
+                        {!! $verseDisplay['arabic_html'] !!}
+                    @else
+                        {!! nl2br(e($verseDisplay['arabic_plain'] ?? '')) !!}
+                    @endif
+                </div>
+                @if(!empty($verseDisplay['translation']))
+                <div class="verse-translation">
+                    {!! nl2br(e($verseDisplay['translation'])) !!}
+                </div>
                 @endif
-            </div>
-            @if(!empty($verseDisplay['translation']))
-            <div class="verse-translation">
-                {!! nl2br(e($verseDisplay['translation'])) !!}
             </div>
             @endif
         </div>
-        @endif
         
         @if($assignment->tajweed_rules)
         <div class="tajweed-rules-card">
@@ -251,21 +248,16 @@
                         <div>
                             <h3 id="quranLabHeading">Quran Lab TajweedFormer V4</h3>
                             <p id="quranLabStatus" role="status" aria-live="polite">Preparing on-device Tajweed feedback…</p>
+                            <span id="quranLabSpinner" class="quranlab-spinner" aria-hidden="true" hidden></span>
                         </div>
                         <div class="quranlab-recitation__controls">
                             <span class="quranlab-recitation__badge">Practice aid only</span>
+                            <button type="button" id="showResultBtn" class="btn-record" onclick="openSubmissionResultModal()" hidden>
+                                <i class="fas fa-chart-column"></i> Show result
+                            </button>
                         </div>
                     </div>
                     <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
-                    <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
-                    <p class="quranlab-recitation__note">
-                        Any detected signals are preliminary and unverified by the model calibration. They are not a score or teacher grade.
-                        Only an assignment covering one ayah can receive a calibrated judgment.
-                    </p>
-                    <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
-                        <button type="button" class="btn-record" id="quranLabSample" hidden>Play SDK sample clip</button>
-                        <pre id="quranLabDiagnosis" hidden></pre>
-                    </div>
                 </section>
 
                 @else
@@ -297,6 +289,35 @@
     </div>
 </div>
 
+<!-- Tajweed feedback modal: opens after Stop; Close/backdrop dismisses it, Show result reopens it. -->
+<div class="analysis-modal" id="submissionResultModal" hidden onclick="if (event.target === this) closeSubmissionResultModal()">
+    <div class="analysis-modal-panel" role="dialog" aria-modal="true" aria-labelledby="submissionResultTitle">
+        <div class="analysis-modal-header">
+            <div>
+                <span class="student-page-eyebrow">RECITATION CHECK</span>
+                <h2 id="submissionResultTitle">Your Tajweed feedback</h2>
+                <p>Qalqalah and Madd are checked across the whole assignment. This is practice feedback, not your teacher&rsquo;s grade.</p>
+            </div>
+            <button type="button" class="analysis-modal-close" onclick="closeSubmissionResultModal()" aria-label="Close results">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="analysis-modal-body">
+            <div id="submissionAnalysisLoading" class="quranlab-loading" hidden>
+                <span class="quranlab-spinner quranlab-spinner--large" aria-hidden="true"></span>
+                <p>Checking your recitation…</p>
+            </div>
+            <div id="submissionAnalysisResults" class="analysis-results" aria-live="polite"></div>
+            <p style="color: var(--submit-muted, #98a2bb); font-size: .8rem; line-height: 1.7; margin-top: 14px;">
+                Any detected signals are preliminary and unverified by the model calibration. They are not a score or teacher grade.
+            </p>
+        </div>
+        <div class="analysis-modal-footer">
+            <button type="button" class="btn-submit" onclick="closeSubmissionResultModal()">Close results</button>
+        </div>
+    </div>
+</div>
+
 <!-- Submitting Overlay: visible only while a submission is actively processing. -->
 <div id="submittingOverlay" class="submitting-overlay" hidden>
     <div class="submitting-content" role="status" aria-live="polite">
@@ -313,9 +334,10 @@
         surahNumber: @json($surahNumber ?? null),
         ayahFrom: @json((int) $assignment->start_verse),
         ayahTo: @json((int) ($assignment->end_verse ?? $assignment->start_verse)),
+        expectedText: @json(is_array($verses) ? ($verses['arabic_plain'] ?? '') : (string) ($verses ?? '')),
         defaultSubmitLabel: @json($submission ? 'Save Changes' : 'Submit Assignment'),
     };
 </script>
-<script src="{{ asset('js/assignment-submit.js') }}?v=2"></script>
+<script src="{{ asset('js/assignment-submit.js') }}?v=6"></script>
 @vite('resources/js/quranlab-recitation.js')
 @endsection

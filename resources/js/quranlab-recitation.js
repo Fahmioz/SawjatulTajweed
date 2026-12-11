@@ -15,6 +15,7 @@ const diagnosis = document.getElementById('quranLabDiagnosis');
 const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'gem'];
 const END_PADDING_MS = 150;
 const OPT_IN = ['qalqalah', 'madd'];
+const MAX_AYAH_RANGE = 50; // longest assignment range we judge in one take
 
 const state = {
     client: null,
@@ -37,10 +38,47 @@ function showFailure(label, error) {
     console.error(`Quran Lab ${label.toLowerCase()}:`, error);
 }
 
+function heardTextGroups(text) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+
+    const groups = [];
+    let current = [];
+
+    for (const word of words) {
+        const candidate = [...current, word].join(' ');
+        if (current.length && (current.length >= 3 || candidate.length > 18)) {
+            groups.push(current);
+            current = [word];
+        } else {
+            current.push(word);
+        }
+    }
+    if (current.length) groups.push(current);
+
+    // Keep the final line balanced instead of leaving a lone short fragment.
+    if (groups.length > 1 && groups[groups.length - 1].join('').length <= 3) {
+        groups[groups.length - 2].push(...groups.pop());
+    }
+
+    return groups;
+}
+
 function setHeardText(text, callback) {
     if (typeof text !== 'string') return;
     state.heardText = text;
-    if (heard) heard.textContent = text;
+
+    if (heard) {
+        heard.replaceChildren();
+        for (const words of heardTextGroups(text)) {
+            const span = document.createElement('span');
+            span.className = 'quranlab-heard-group';
+            span.dir = 'rtl';
+            span.textContent = words.join(' ');
+            heard.appendChild(span);
+        }
+    }
+
     callback?.(text);
 }
 
@@ -103,7 +141,8 @@ function createSession(info, callback, sampleRate) {
         heads: HEADS,
         onChunk: onChunk(callback),
     });
-    if (Number.isInteger(info.surah) && Number.isInteger(info.ayahFrom) && info.ayahFrom === info.ayahTo) {
+    if (Number.isInteger(info.surah) && Number.isInteger(info.ayahFrom) && Number.isInteger(info.ayahTo)
+        && info.ayahFrom <= info.ayahTo) {
         session.reportRecited(info.surah, info.ayahFrom, info.ayahTo);
     }
     return session;
@@ -123,30 +162,59 @@ function baseReport(statusValue, reason = null) {
 
 async function evaluate(heads, info, audio = null) {
     if (!Number.isInteger(info.surah) || !Number.isInteger(info.ayahFrom)
-        || !Number.isInteger(info.ayahTo) || info.ayahFrom !== info.ayahTo) {
-        return baseReport('heard-only', 'Record one verse at a time to receive recitation feedback.');
+        || !Number.isInteger(info.ayahTo) || info.ayahFrom > info.ayahTo
+        || info.ayahTo - info.ayahFrom + 1 > MAX_AYAH_RANGE) {
+        return baseReport('heard-only', 'Record the assigned verse(s) in one take to receive recitation feedback.');
     }
 
     const reference = state.model.reference;
     await reference.fetch();
-    const units = await reference.units(info.surah, info.ayahFrom);
-    const input = {
-        units: [...units.units],
-        words: [...units.words],
-    };
+    // Concatenate the reference units of every ayah in the range (word
+    // indexes offset per ayah) so one judged take can span a whole
+    // assignment, exactly like the single-verse practice flow.
+    async function buildInput(from, to) {
+        const built = { units: [], words: [] };
+        let wordOffset = 0;
+        for (let ayah = from; ayah <= to; ayah++) {
+            const units = await reference.units(info.surah, ayah);
+            built.units.push(...units.units);
+            built.words.push(...units.words.map((word) => (typeof word === 'number' ? word + wordOffset : word)));
+            const numericWords = units.words.filter((word) => typeof word === 'number');
+            wordOffset += units.wordCount ?? (numericWords.length ? Math.max(...numericWords) + 1 : 0);
+        }
+        return built;
+    }
     const calibration = {
         ...state.model.calibration.json,
         sha256: state.model.calibration.sha256,
     };
-    const result = judgeTake({
-        heads,
-        calibration,
-        contextName: state.model.defaultContext,
-        input,
-        tokens: state.model.tokens,
-        set: 'strict',
-        optIn: OPT_IN,
-    });
+    let result;
+    try {
+        result = judgeTake({
+            heads,
+            calibration,
+            contextName: state.model.defaultContext,
+            input: await buildInput(info.ayahFrom, info.ayahTo),
+            tokens: state.model.tokens,
+            set: 'strict',
+            optIn: OPT_IN,
+        });
+    } catch (rangeError) {
+        if (info.ayahTo <= info.ayahFrom) throw rangeError;
+        // A multi-ayah failure must not lose the whole check: fall back to
+        // judging the first ayah and say so in the report.
+        console.warn('Multi-ayah judging failed; falling back to the first ayah.', rangeError);
+        result = judgeTake({
+            heads,
+            calibration,
+            contextName: state.model.defaultContext,
+            input: await buildInput(info.ayahFrom, info.ayahFrom),
+            tokens: state.model.tokens,
+            set: 'strict',
+            optIn: OPT_IN,
+        });
+        result.fallback_ayahs = [info.ayahFrom, info.ayahTo];
+    }
 
     // Gate Qalqalah on the waveform: a recognised consonant only passes when
     // the take also shows a closure dip followed by a release burst before the
@@ -160,21 +228,32 @@ async function evaluate(heads, info, audio = null) {
         const frameMs = Number.isFinite(timingHead?.frameMs)
             ? timingHead.frameMs
             : derivedFrameMs >= 5 && derivedFrameMs <= 60 ? derivedFrameMs : 20;
-        enrichQalqalahWithAcoustics(result, audio.samples, audio.sampleRate, {
-            frameMs,
-            enabled: (calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off') !== 'off',
-        });
-        enrichMaddWithAcoustics(result, audio.samples, audio.sampleRate, {
-            frameMs,
-            expectedText: info.expectedText || info.tajweedText || '',
-            enabled: (calibration.contexts[state.model.defaultContext].madd?.status ?? 'off') !== 'off',
-        });
+        // Acoustic enrichment is best-effort: a failure here must never
+        // discard the judged result.
+        try {
+            enrichQalqalahWithAcoustics(result, audio.samples, audio.sampleRate, {
+                frameMs,
+                enabled: (calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off') !== 'off',
+            });
+        } catch (error) {
+            console.error('Qalqalah acoustic check failed; keeping model result.', error);
+        }
+        try {
+            enrichMaddWithAcoustics(result, audio.samples, audio.sampleRate, {
+                frameMs,
+                expectedText: info.expectedText || info.tajweedText || '',
+                enabled: (calibration.contexts[state.model.defaultContext].madd?.status ?? 'off') !== 'off',
+            });
+        } catch (error) {
+            console.error('Madd acoustic check failed; keeping model result.', error);
+        }
     }
 
     return {
         ...baseReport('judged'),
         context: state.model.defaultContext,
         validation: 'unverified',
+        expected_text: info.expectedText || info.tajweedText || '',
         check_status: {
             qalqalah: calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off',
             qalqalah_acoustic: result.acoustic_qalqalah?.available ? 'verified' : 'unavailable',
@@ -251,10 +330,13 @@ async function start(stream, info, callback) {
 
 async function startSafely(stream, info, callback) {
     try {
+        // Wait for the model instead of failing the take if the student
+        // presses record while the checker is still initializing.
+        await state.ready;
         return await start(stream, info, callback);
     } catch (error) {
         showFailure('recording check unavailable', error);
-        state.report = baseReport('unavailable', 'Recitation feedback is unavailable right now.');
+        state.report = baseReport('unavailable', error instanceof Error ? error.message : 'Recitation feedback is unavailable right now.');
         return state.report;
     }
 }
@@ -274,7 +356,7 @@ async function stop() {
     } catch (error) {
         if (active.context && active.context.state !== 'closed') await active.context.close();
         showFailure('judgment unavailable', error);
-        const report = baseReport('unavailable', 'We could not finish the recitation check.');
+        const report = baseReport('unavailable', error instanceof Error ? error.message : 'We could not finish the recitation check.');
         state.report = report;
         if (resultElement) renderResult(report, resultElement);
         return report;
@@ -282,6 +364,7 @@ async function stop() {
 }
 
 async function analyzeBlob(blob, info, callback) {
+    await state.ready;
     if (!state.readyResolved || !state.readyValue || !state.model) {
         const report = baseReport('unavailable', 'Recitation feedback is not ready right now.');
         state.report = report;
@@ -324,8 +407,8 @@ function renderResult(report, target) {
     if (report.status !== 'judged' || !report.result) {
         heading.textContent = 'Recitation feedback is unavailable';
         message.textContent = report.status === 'heard-only'
-            ? 'Record one verse at a time to receive feedback.'
-            : 'We could not check this recitation. You can still save your recording.';
+            ? 'Record the assigned verse(s) in one take to receive feedback.'
+            : `We could not check this recitation${report.reason ? ` (${report.reason})` : ''}. You can still save your recording.`;
         target.append(heading, message);
         return;
     }
@@ -337,6 +420,16 @@ function renderResult(report, target) {
         return Number.isInteger(wordIndex) && wordIndex >= 0
             ? `word ${wordIndex + 1}`
             : 'this part';
+    };
+    const arabicWordAt = (index) => {
+        const wordIndex = result.path_word[index];
+        const plain = String(report.expected_text || '')
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/[﴿﴾۝]/g, ' ');
+        const words = plain.split(/\s+/).filter(Boolean);
+        return Number.isInteger(wordIndex) && words[wordIndex]
+            ? words[wordIndex]
+            : locationFor(index);
     };
     const unchecked = (result.qalqalah || []).filter((item) => item.verdict === 'unchecked').length;
     const maddRequiredMinS = (item) => {
@@ -370,7 +463,7 @@ function renderResult(report, target) {
     for (const item of result.qalqalah) {
         if (!item.flagged?.strict && item.verdict !== 'weak') continue;
         qalqalahWeak++;
-        findings.push(`Weak or missing Qalqalah bounce detected near ${locationFor(item.i)}. Listen again for a clear, light bounce before the next sound.`);
+        findings.push(`Weak or missing Qalqalah bounce detected near ${arabicWordAt(item.i)}. Listen again for a clear, light bounce before the next sound.`);
     }
 
     let maddWeak = 0;
@@ -378,16 +471,16 @@ function renderResult(report, target) {
     for (const item of result.madd?.items || []) {
         if (!item.flagged?.strict && item.verdict !== 'weak') continue;
         maddWeak++;
-        maddBadLocations.push(`${locationFor(item.i)} (${maddIssueLabel(item)})`);
+        maddBadLocations.push(`${arabicWordAt(item.i)} (${maddIssueLabel(item)})`);
         if (item.verdict_reason === 'missed') {
             const heldPart = Number.isFinite(item.acoustic?.held_s)
                 ? ` (held ${item.acoustic.held_s.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`
                 : ` (needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
-            findings.push(`Missed Madd near ${locationFor(item.i)}${heldPart} — hold the vowel for its full count.`);
+            findings.push(`Missed Madd near ${arabicWordAt(item.i)}${heldPart} — hold the vowel for its full count.`);
         } else if (item.verdict_reason === 'too_long') {
-            findings.push(`Madd held too long near ${locationFor(item.i)}${maddHoldText(item)} — shorten it to the required count.`);
+            findings.push(`Madd held too long near ${arabicWordAt(item.i)}${maddHoldText(item)} — shorten it to the required count.`);
         } else {
-            findings.push(`Madd too short near ${locationFor(item.i)}${maddHoldText(item)} — hold the vowel slightly longer.`);
+            findings.push(`Madd too short near ${arabicWordAt(item.i)}${maddHoldText(item)} — hold the vowel slightly longer.`);
         }
     }
     const maddTotal = (result.madd?.items || [])
@@ -404,7 +497,7 @@ function renderResult(report, target) {
     }
     const maddPassedHolds = (result.madd?.items || [])
         .filter((item) => item.verdict === 'pass' && Number.isFinite(item.acoustic?.held_s))
-        .map((item) => `${locationFor(item.i)} ${item.acoustic.held_s.toFixed(2)}s`);
+        .map((item) => `${arabicWordAt(item.i)} ${item.acoustic.held_s.toFixed(2)}s`);
     message.textContent = summaryParts.length
         ? summaryParts.join(' ')
         : unchecked

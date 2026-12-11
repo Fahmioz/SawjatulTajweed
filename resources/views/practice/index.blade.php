@@ -680,11 +680,33 @@
     }
     .qalqalah-feedback__status { color: var(--sp-muted); font-size: .85rem; margin: 0 0 8px; }
     .quranlab-recitation__heard {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        justify-content: center;
+        gap: 8px 10px;
         font-family: 'Amiri', serif;
-        font-size: 1.45rem;
+        font-size: 1.2rem;
         color: var(--sp-paper);
-        padding: 6px 0 10px;
-        min-height: 1em;
+        padding: 8px 4px 10px;
+        min-height: 2.2em;
+        line-height: 1.7;
+        text-align: center;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+    .quranlab-heard-group {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        max-width: 100%;
+        padding: 4px 9px;
+        border: 1px solid var(--sp-line);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, .035);
+        font-size: clamp(1rem, 1.4vw, 1.3rem);
+        line-height: 1.7;
+        white-space: nowrap;
     }
     .quranlab-recitation__result strong { color: var(--sp-gold); }
     .quranlab-recitation__result p { color: var(--sp-muted); margin: 6px 0 0; }
@@ -953,7 +975,7 @@
             var unavailable = document.createElement('p');
             unavailable.textContent = report && report.status === 'heard-only'
                 ? 'Record one verse at a time to receive Qalqalah feedback.'
-                : 'We could not check Qalqalah in this recording. You can still keep your recording.';
+                : 'We could not check Qalqalah in this recording' + (report.reason ? ' (' + report.reason + ')' : '') + '. You can still keep your recording.';
             target.appendChild(unavailable);
             return;
         }
@@ -1070,7 +1092,7 @@
             qalqalahSummary += ' Some places could not be acoustically checked.';
         }
         var qalqalahEntries = qalqalahFindings.map(function(item) {
-            return 'Weak or missing Qalqalah bounce detected near ' + wordLocation(item.i) + '. Listen again for a clear, light bounce (قلقلة) before the next sound.';
+            return 'Weak or missing Qalqalah bounce detected near ' + arabicWordAt(item.i) + '. Listen again for a clear, light bounce (قلقلة) before the next sound.';
         });
         addSection('Qalqalah', qalqalahSummary, qalqalahEntries);
 

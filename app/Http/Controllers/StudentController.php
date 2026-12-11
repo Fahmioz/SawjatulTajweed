@@ -256,7 +256,8 @@ class StudentController extends Controller
                     'text_submission' => 'nullable|string',
                     'transcription' => 'nullable|string|max:20000',
                     'recorded_audio' => 'nullable|string',
-                    'quranlab_analysis' => 'nullable|json|max:65536',
+                    // Multi-verse assignment reports are larger than single-verse ones.
+                    'quranlab_analysis' => 'nullable|json|max:1048576',
                 ]);
 
                 if ($request->hasFile('audio_file')) {
