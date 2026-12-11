@@ -1030,7 +1030,9 @@
             var plain = (currentExpectedText || currentTajweedText || '')
                 .replace(/<[^>]*>/g, ' ')
                 .replace(/[﴿﴾۝]/g, ' ');
-            var words = plain.split(/\s+/).filter(function(word) { return word.length > 0; });
+            var words = plain.split(/\s+/).filter(function(word) {
+                return word.length > 0 && !/^[\u0660-\u0669\d]+$/.test(word);
+            });
             return Number.isInteger(wordIndex) && words[wordIndex]
                 ? words[wordIndex]
                 : wordLocation(index);

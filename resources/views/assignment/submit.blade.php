@@ -338,6 +338,6 @@
         defaultSubmitLabel: @json($submission ? 'Save Changes' : 'Submit Assignment'),
     };
 </script>
-<script src="{{ asset('js/assignment-submit.js') }}?v=6"></script>
+<script src="{{ asset('js/assignment-submit.js') }}?v=7"></script>
 @vite('resources/js/quranlab-recitation.js')
 @endsection

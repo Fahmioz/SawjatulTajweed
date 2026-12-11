@@ -109,6 +109,9 @@
     }
 
     async function startRecording() {
+        var startButton = document.getElementById('startRecordBtn');
+        if (startButton && startButton.disabled) return;
+        if (startButton) startButton.disabled = true; // immediate double-click guard
         try {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 throw new Error('This browser does not support microphone recording.');
@@ -179,6 +182,7 @@
         } catch (error) {
             console.error('Recording error:', error);
             stopStreams();
+            if (startButton) startButton.disabled = false;
             alert(error && error.message ? error.message : 'Microphone access failed.');
         }
     }
@@ -198,7 +202,12 @@
                 .finally(function () {
                     analysisPromise = null;
                     setAnalysisLoading(false);
+                    var sb = document.getElementById('startRecordBtn');
+                    if (sb) sb.disabled = false;
                 });
+        } else {
+            var sb2 = document.getElementById('startRecordBtn');
+            if (sb2) sb2.disabled = false;
         }
         stopStreams();
         if (recordingInterval) {
@@ -208,7 +217,8 @@
         var startButton = document.getElementById('startRecordBtn');
         var stopButton = document.getElementById('stopRecordBtn');
         var status = document.getElementById('recordingStatus');
-        if (startButton) startButton.disabled = false;
+        // Start stays disabled until the analysis finishes (in the finally
+        // above) so a quick re-record can't open a second SDK session.
         if (stopButton) stopButton.disabled = true;
         if (status) {
             status.textContent = 'Recording completed';

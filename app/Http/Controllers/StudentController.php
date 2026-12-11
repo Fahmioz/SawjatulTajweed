@@ -161,7 +161,7 @@ class StudentController extends Controller
                 abort(403, 'You are not enrolled in this class.');
             }
             
-            $surahNumber = $assignment->surah ? $this->getSurahNumber($assignment->surah) : null;
+            $surahNumber = $assignment->surah_number ?: ($assignment->surah ? $this->getSurahNumber($assignment->surah) : null);
 
             // Fetch the actual verses if surah is assigned
             $verses = null;
@@ -1294,6 +1294,26 @@ class StudentController extends Controller
                 if ($normalize((string) $name) === $normalizedInput) {
                     return (int) $number;
                 }
+            }
+        }
+
+        // Titles often embed the surah name in prose ("Surah Al-Ikhlas —
+        // Madd practice"): accept a contained known name (length >= 4 to
+        // avoid substring false positives like "tin" in "testing").
+        if ($normalizedInput !== '') {
+            foreach ($surahs as $name => $number) {
+                $key = $normalize((string) $name);
+                if (strlen($key) >= 4 && str_contains($normalizedInput, $key)) {
+                    return (int) $number;
+                }
+            }
+        }
+
+        // Trailing number in titles like "Mad testing 2".
+        if (preg_match('/(\d{1,3})\s*$/', $surahName, $trailing)) {
+            $value = (int) $trailing[1];
+            if ($value >= 1 && $value <= 114) {
+                return $value;
             }
         }
 

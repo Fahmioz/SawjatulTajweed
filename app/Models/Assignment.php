@@ -20,6 +20,7 @@ class Assignment extends Model
         'material_id',
         'class_id',
         'surah',
+        'surah_number',
         'start_verse',
         'end_verse',
         'due_date',
@@ -32,6 +33,7 @@ class Assignment extends Model
     ];
 
     protected $casts = [
+        'surah_number' => 'integer',
         'is_voice_submission' => 'boolean',
         'due_date' => 'datetime',
         'tajweed_rules' => 'array',

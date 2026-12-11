@@ -21,6 +21,8 @@ const state = {
     client: null,
     model: null,
     active: null,
+    starting: false,
+    finishing: null,
     initializing: null,
     report: null,
     heardText: '',
@@ -141,9 +143,15 @@ function createSession(info, callback, sampleRate) {
         heads: HEADS,
         onChunk: onChunk(callback),
     });
-    if (Number.isInteger(info.surah) && Number.isInteger(info.ayahFrom) && Number.isInteger(info.ayahTo)
-        && info.ayahFrom <= info.ayahTo) {
-        session.reportRecited(info.surah, info.ayahFrom, info.ayahTo);
+    if (Number.isInteger(info.surah) && info.surah >= 1 && info.surah <= 114
+        && Number.isInteger(info.ayahFrom) && Number.isInteger(info.ayahTo)
+        && info.ayahFrom >= 1 && info.ayahFrom <= info.ayahTo) {
+        try {
+            session.reportRecited(info.surah, info.ayahFrom, info.ayahTo);
+        } catch (error) {
+            // Reporting is optional telemetry; never let it leak the session.
+            console.warn('Quran Lab reportRecited failed; continuing without it.', error);
+        }
     }
     return session;
 }
@@ -161,10 +169,11 @@ function baseReport(statusValue, reason = null) {
 }
 
 async function evaluate(heads, info, audio = null) {
-    if (!Number.isInteger(info.surah) || !Number.isInteger(info.ayahFrom)
-        || !Number.isInteger(info.ayahTo) || info.ayahFrom > info.ayahTo
+    if (!Number.isInteger(info.surah) || info.surah < 1 || info.surah > 114
+        || !Number.isInteger(info.ayahFrom) || !Number.isInteger(info.ayahTo)
+        || info.ayahFrom < 1 || info.ayahFrom > info.ayahTo
         || info.ayahTo - info.ayahFrom + 1 > MAX_AYAH_RANGE) {
-        return baseReport('heard-only', 'Record the assigned verse(s) in one take to receive recitation feedback.');
+        return baseReport('heard-only', 'This assignment does not have a recognized surah and verse range for automated checking.');
     }
 
     const reference = state.model.reference;
@@ -293,39 +302,54 @@ async function finish(active) {
 }
 
 async function start(stream, info, callback) {
-    state.report = null;
-    state.heardText = '';
-    if (heard) heard.textContent = '';
-    if (resultElement) resultElement.replaceChildren();
-
-    if (!state.readyResolved || !state.readyValue || !state.model) {
-        const report = baseReport('unavailable', 'Recitation feedback is not ready right now.');
-        state.report = report;
-        if (resultElement) renderResult(report, resultElement);
-        setStatus('Recitation feedback is unavailable right now. You can still save your recording.');
-        return report;
+    if (state.starting || state.active) {
+        throw new Error('A Quran Lab take is already running.');
     }
-    if (state.active) throw new Error('A Quran Lab take is already running.');
+    state.starting = true;
+    try {
+        state.report = null;
+        state.heardText = '';
+        if (heard) heard.textContent = '';
+        if (resultElement) resultElement.replaceChildren();
 
-    const context = audioContext();
-    await context.resume();
-    const session = createSession(info, callback, context.sampleRate);
-    const source = context.createMediaStreamSource(stream);
-    const processor = context.createScriptProcessor(4096, 1, 1);
-    const mutedOutput = context.createGain();
-    const chunks = [];
-    mutedOutput.gain.value = 0;
-    processor.onaudioprocess = (event) => {
-        const chunk = event.inputBuffer.getChannelData(0).slice();
-        session.push(chunk.slice());
-        chunks.push(chunk);
-    };
-    source.connect(processor);
-    processor.connect(mutedOutput);
-    mutedOutput.connect(context.destination);
-    state.active = { session, context, source, processor, mutedOutput, info, chunks, sampleRate: context.sampleRate };
-    setStatus('Listening to your recitation…');
-    return null;
+        if (!state.readyResolved || !state.readyValue || !state.model) {
+            const report = baseReport('unavailable', 'Recitation feedback is not ready right now.');
+            state.report = report;
+            if (resultElement) renderResult(report, resultElement);
+            setStatus('Recitation feedback is unavailable right now. You can still save your recording.');
+            return report;
+        }
+
+        // A previous take may still be finishing (e.g. Stop → Delete →
+        // Record again quickly). The SDK allows only one open session, so
+        // wait for that finish to release it before opening a new one.
+        if (state.finishing) {
+            try { await state.finishing; } catch { /* previous finish already reported */ }
+            state.finishing = null;
+        }
+
+        const context = audioContext();
+        await context.resume();
+        const session = createSession(info, callback, context.sampleRate);
+        const source = context.createMediaStreamSource(stream);
+        const processor = context.createScriptProcessor(4096, 1, 1);
+        const mutedOutput = context.createGain();
+        const chunks = [];
+        mutedOutput.gain.value = 0;
+        processor.onaudioprocess = (event) => {
+            const chunk = event.inputBuffer.getChannelData(0).slice();
+            session.push(chunk.slice());
+            chunks.push(chunk);
+        };
+        source.connect(processor);
+        processor.connect(mutedOutput);
+        mutedOutput.connect(context.destination);
+        state.active = { session, context, source, processor, mutedOutput, info, chunks, sampleRate: context.sampleRate };
+        setStatus('Listening to your recitation…');
+        return null;
+    } finally {
+        state.starting = false;
+    }
 }
 
 async function startSafely(stream, info, callback) {
@@ -351,8 +375,11 @@ async function stop() {
     active.mutedOutput.disconnect();
     setStatus('Finishing your recitation check…');
 
+    let finishingPromise = null;
     try {
-        return await finish(active);
+        finishingPromise = finish(active);
+        state.finishing = finishingPromise;
+        return await finishingPromise;
     } catch (error) {
         if (active.context && active.context.state !== 'closed') await active.context.close();
         showFailure('judgment unavailable', error);
@@ -360,6 +387,10 @@ async function stop() {
         state.report = report;
         if (resultElement) renderResult(report, resultElement);
         return report;
+    } finally {
+        if (finishingPromise && state.finishing === finishingPromise) {
+            state.finishing = null;
+        }
     }
 }
 
@@ -373,8 +404,19 @@ async function analyzeBlob(blob, info, callback) {
         return report;
     }
 
+    if (state.active || state.starting) {
+        const report = baseReport('unavailable', 'A Quran Lab take is already running.');
+        state.report = report;
+        if (resultElement) renderResult(report, resultElement);
+        return report;
+    }
+
     let context;
     try {
+        if (state.finishing) {
+            try { await state.finishing; } catch { /* previous finish already reported */ }
+            state.finishing = null;
+        }
         context = audioContext();
         const buffer = await context.decodeAudioData(await blob.arrayBuffer());
         const session = createSession(info, callback, context.sampleRate);
@@ -407,7 +449,7 @@ function renderResult(report, target) {
     if (report.status !== 'judged' || !report.result) {
         heading.textContent = 'Recitation feedback is unavailable';
         message.textContent = report.status === 'heard-only'
-            ? 'Record the assigned verse(s) in one take to receive feedback.'
+            ? (report.reason || 'Record the assigned verse(s) in one take to receive feedback.')
             : `We could not check this recitation${report.reason ? ` (${report.reason})` : ''}. You can still save your recording.`;
         target.append(heading, message);
         return;
@@ -426,7 +468,7 @@ function renderResult(report, target) {
         const plain = String(report.expected_text || '')
             .replace(/<[^>]*>/g, ' ')
             .replace(/[﴿﴾۝]/g, ' ');
-        const words = plain.split(/\s+/).filter(Boolean);
+        const words = plain.split(/\s+/).filter((word) => word && !/^[\u0660-\u0669\d]+$/.test(word));
         return Number.isInteger(wordIndex) && words[wordIndex]
             ? words[wordIndex]
             : locationFor(index);

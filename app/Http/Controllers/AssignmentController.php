@@ -70,6 +70,7 @@ class AssignmentController extends Controller
             'material_id' => $validated['material_id'] ?? null,
             'class_id' => $validated['class_id'],
             'surah' => $validated['surah'],
+            'surah_number' => $validated['surah_number'],
             'start_verse' => $validated['start_verse'],
             'end_verse' => $validated['end_verse'],
             'due_date' => $validated['due_date'],
@@ -184,6 +185,7 @@ class AssignmentController extends Controller
         $assignment->update([
             'material_id' => $validated['material_id'] ?? null,
             'surah' => $validated['surah'],
+            'surah_number' => $validated['surah_number'],
             'start_verse' => $validated['start_verse'],
             'end_verse' => $validated['end_verse'],
             'due_date' => $validated['due_date'],

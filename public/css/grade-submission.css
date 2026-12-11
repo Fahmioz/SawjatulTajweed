@@ -1,0 +1,298 @@
+/* Grade Submission — dark teaching studio review flow */
+.gr-studio {
+    --gr-bg: #080d17;
+    --gr-surface: #0d1524;
+    --gr-surface-2: #0a111e;
+    --gr-paper: #f6f1e6;
+    --gr-paper-strong: #fff9ec;
+    --gr-muted: #c1cad9;
+    --gr-gold: #e6b86c;
+    --gr-gold-soft: #f7dba8;
+    --gr-mint: #7fe0b8;
+    --gr-danger: #ffb0a6;
+    --gr-line: rgba(255, 255, 255, .13);
+    --gr-line-gold: rgba(230, 184, 108, .36);
+
+    width: 100%;
+    max-width: 1460px;
+    margin-inline: auto;
+    padding: 32px 34px 48px;
+    color: var(--gr-paper);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.gr-studio *,
+.gr-studio *::before,
+.gr-studio *::after { box-sizing: border-box; }
+.gr-studio [hidden] { display: none !important; }
+
+/* Top */
+.gr-crumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    color: var(--gr-muted);
+    font-size: .7rem;
+    font-weight: 650;
+}
+.gr-crumb i { color: var(--gr-gold); font-size: .54rem; }
+.gr-top__row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 26px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--gr-line);
+}
+.gr-overline {
+    margin: 0;
+    color: var(--gr-gold);
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+}
+.gr-top h1 {
+    margin: 6px 0 0;
+    color: var(--gr-paper-strong);
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(1.85rem, 3vw, 2.55rem);
+    font-weight: 700;
+    letter-spacing: -.045em;
+    line-height: 1.12;
+}
+.gr-subtitle { margin: 9px 0 0; color: var(--gr-muted); font-size: .86rem; line-height: 1.6; }
+.gr-subtitle strong { color: var(--gr-paper-strong); font-weight: 750; }
+.gr-subtitle span { margin-inline: 6px; color: var(--gr-gold); }
+.gr-top__side { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.gr-punctuality {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--gr-line);
+    border-radius: 999px;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+.gr-punctuality.is-ontime { color: var(--gr-mint); border-color: rgba(127, 224, 184, .3); }
+.gr-punctuality.is-late { color: var(--gr-danger); border-color: rgba(255, 176, 166, .3); }
+.gr-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--gr-gold-soft);
+    font-size: .78rem;
+    font-weight: 750;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.gr-back:hover { color: var(--gr-paper-strong); text-decoration: underline; text-underline-offset: 4px; }
+.gr-back i { font-size: .68rem; }
+
+.gr-steps {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--gr-line);
+    color: rgba(193, 202, 217, .7);
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+.gr-steps .is-current { color: var(--gr-gold); }
+
+/* Body */
+.gr-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, .55fr) minmax(0, 1.7fr);
+    gap: 36px;
+    align-items: start;
+}
+.gr-context { min-width: 0; padding: 26px 28px 0 0; border-right: 1px solid var(--gr-line); position: sticky; top: 20px; }
+.gr-context h2 { margin: 7px 0 0; color: var(--gr-paper-strong); font-family: 'Space Grotesk', sans-serif; font-size: 1.2rem; font-weight: 700; letter-spacing: -.03em; }
+.gr-context__email { margin: 5px 0 0; color: var(--gr-muted); font-size: .76rem; line-height: 1.5; overflow-wrap: anywhere; }
+.gr-facts { margin: 22px 0 0; }
+.gr-facts > div { padding: 12px 0; border-top: 1px solid var(--gr-line); }
+.gr-facts dt { color: var(--gr-gold-soft); font-size: .63rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.gr-facts dd { margin: 5px 0 0; color: var(--gr-paper); font-size: .82rem; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.gr-previous { margin: 18px 0 0; color: var(--gr-muted); font-size: .75rem; line-height: 1.5; }
+.gr-previous strong { color: var(--gr-gold-soft); font-size: .9rem; }
+.gr-context__note { margin: 20px 0 0; color: var(--gr-muted); font-size: .72rem; line-height: 1.6; }
+
+/* Review stages */
+.gr-review { min-width: 0; }
+.gr-stage { padding: 26px 0; border-bottom: 1px solid var(--gr-line); }
+.gr-stage:last-child { border-bottom: 0; }
+.gr-stage__head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+.gr-num { color: var(--gr-gold); font-family: 'Space Grotesk', sans-serif; font-size: .78rem; font-weight: 800; letter-spacing: .08em; padding-top: 2px; }
+.gr-stage__head h2 { margin: 5px 0 0; color: var(--gr-paper-strong); font-family: 'Space Grotesk', sans-serif; font-size: 1.16rem; font-weight: 700; letter-spacing: -.03em; }
+
+/* Arabic surfaces */
+.gr-quran {
+    padding: clamp(24px, 3vw, 34px);
+    border: 1px solid var(--gr-line-gold);
+    border-left: 3px solid var(--gr-gold);
+    border-radius: 10px;
+    background: var(--gr-surface);
+    color: var(--gr-paper-strong) !important;
+    -webkit-text-fill-color: currentColor;
+    direction: rtl;
+    text-align: center;
+    unicode-bidi: plaintext;
+    font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
+    font-size: clamp(1.85rem, 3vw, 2.65rem);
+    font-weight: 400;
+    line-height: 2.25;
+    letter-spacing: 0;
+    word-spacing: .04em;
+    overflow-wrap: break-word;
+}
+.gr-quran *,
+.gr-tokens * { color: inherit; -webkit-text-fill-color: currentColor; }
+.gr-quran tajweed { display: inline; font-weight: 400; }
+.gr-quran tajweed.ham_wasl,
+.gr-quran tajweed.gunnah { color: #9ce7be; }
+.gr-quran tajweed.laam_shamsiyah { color: #ffc37a; }
+.gr-quran tajweed.ikhafa { color: #a8d4ff; }
+.gr-quran tajweed.idgham_ghunnah,
+.gr-quran tajweed.idgham_bi_ghunnah { color: #d9b8ff; }
+.gr-quran tajweed.idgham_shafawi { color: #8ce6d9; }
+.gr-quran tajweed.idgham_wo_ghunnah,
+.gr-quran tajweed.idgham_no_ghunnah { color: #ffb9dd; }
+.gr-quran tajweed.madda_obligatory,
+.gr-quran tajweed.madda_normal,
+.gr-quran tajweed.madda_permissible,
+.gr-quran tajweed.madda_prolonged,
+.gr-quran tajweed.madda_necessary { color: #ffaca3; }
+.gr-quran tajweed.slnt { color: #d6cfca; }
+.gr-quran span.end { display: none; }
+
+/* Heard stream */
+.gr-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 9px 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--gr-line);
+    border-radius: 10px;
+    background: var(--gr-surface-2);
+    color: var(--gr-paper-strong);
+    font-family: 'Amiri', 'Scheherazade New', serif;
+    font-size: 1.28rem;
+    line-height: 1.8;
+    text-align: right;
+}
+.gr-token {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 4px 10px;
+    border: 1px solid var(--gr-line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .03);
+    white-space: nowrap;
+}
+.gr-instruction,
+.gr-note,
+.gr-empty,
+.gr-alert { margin: 12px 0 0; font-size: .78rem; line-height: 1.65; overflow-wrap: anywhere; }
+.gr-instruction { color: var(--gr-paper); white-space: pre-wrap; }
+.gr-note { color: var(--gr-muted); }
+.gr-empty { margin: 0; padding: 16px 18px; border: 1px dashed var(--gr-line); border-radius: 10px; color: var(--gr-muted); }
+.gr-alert { padding: 10px 12px; border-left: 2px solid var(--gr-danger); background: rgba(255, 176, 166, .08); color: var(--gr-danger); }
+.gr-findings { list-style: none; margin: 0; padding: 0; }
+.gr-findings li { padding: 9px 0 9px 14px; border-bottom: 1px solid var(--gr-line); border-left: 2px solid var(--gr-gold); color: var(--gr-paper); font-size: .8rem; line-height: 1.6; overflow-wrap: anywhere; }
+.gr-findings li:first-child { border-top: 1px solid var(--gr-line); }
+
+/* Audio */
+.gr-audio { display: block; width: 100%; max-width: 100%; min-height: 42px; }
+.gr-audio-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.gr-file { color: var(--gr-muted); font-size: .75rem; overflow-wrap: anywhere; }
+.gr-download { display: inline-flex; align-items: center; gap: 7px; color: var(--gr-gold-soft); font-size: .78rem; font-weight: 750; text-decoration: none; }
+.gr-download:hover { color: var(--gr-paper-strong); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Forms */
+.gr-form { margin-top: 18px; }
+.gr-form-grid { display: grid; grid-template-columns: minmax(140px, .6fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+.gr-form-grid--validation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gr-field { min-width: 0; }
+.gr-field--wide { grid-column: 1 / -1; }
+.gr-label { display: block; margin-bottom: 6px; color: var(--gr-gold-soft); font-size: .68rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.gr-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 8px;
+    background: var(--gr-surface-2);
+    color: var(--gr-paper-strong);
+    font-family: inherit;
+    font-size: .88rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.gr-input::placeholder { color: rgba(246, 241, 230, .52); }
+.gr-input:focus { outline: 3px solid rgba(230, 184, 108, .24); border-color: var(--gr-gold); }
+.gr-input--score { font-size: 1.15rem; font-weight: 800; }
+.gr-score-row { display: flex; align-items: center; gap: 10px; }
+.gr-score-row .gr-input { max-width: 140px; }
+.gr-out-of { color: var(--gr-gold-soft); font-size: .88rem; font-weight: 750; white-space: nowrap; }
+.gr-textarea { min-height: 150px; line-height: 1.7; resize: vertical; }
+.gr-error { margin: 6px 0 0; color: var(--gr-danger); font-size: .76rem; line-height: 1.5; }
+.gr-action,
+.gr-action--quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    margin-top: 18px;
+    padding: 9px 16px;
+    border: 1px solid var(--gr-gold);
+    border-radius: 9px;
+    background: rgba(230, 184, 108, .08);
+    color: var(--gr-gold-soft);
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background .18s ease, color .18s ease;
+}
+.gr-action:hover { background: var(--gr-gold); color: var(--gr-bg); }
+.gr-action--quiet { border-color: var(--gr-line); background: transparent; color: var(--gr-paper); }
+.gr-action--quiet:hover { border-color: var(--gr-gold); background: rgba(230, 184, 108, .08); color: var(--gr-gold-soft); }
+
+/* Focus and responsive */
+.gr-studio a:focus-visible,
+.gr-studio button:focus-visible,
+.gr-studio input:focus-visible,
+.gr-studio select:focus-visible,
+.gr-studio textarea:focus-visible,
+.gr-studio audio:focus-visible { outline: 3px solid rgba(230, 184, 108, .32); outline-offset: 2px; }
+
+@media (max-width: 1100px) {
+    .gr-layout { grid-template-columns: 1fr; }
+    .gr-context { position: static; padding: 0 0 22px; border-right: 0; border-bottom: 1px solid var(--gr-line); }
+}
+@media (max-width: 680px) {
+    .gr-studio { padding: 22px 16px 34px; }
+    .gr-steps { gap: 12px; }
+    .gr-form-grid,
+    .gr-form-grid--validation { grid-template-columns: 1fr; }
+    .gr-field--wide { grid-column: 1; }
+    .gr-quran { font-size: 1.5rem; line-height: 2; padding: 18px 14px; }
+    .gr-tokens { font-size: 1.1rem; padding: 12px; }
+    .gr-audio-row { align-items: stretch; }
+    .gr-back,
+    .gr-action { width: 100%; justify-content: center; }
+}

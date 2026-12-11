@@ -4,7 +4,7 @@
 @section('user-role', (auth()->user()->role_id == 3 ? 'Teacher' : 'Student') . ' · ' . $classroom->class_name)
 
 @section('page-styles')
-    <link rel="stylesheet" href="{{ asset('css/classroom-detail.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('css/classroom-detail.css') }}?v=3">
     <link rel="stylesheet" href="{{ asset('css/student-assignment-modal.css') }}?v=2">
 @endsection
 
@@ -55,7 +55,7 @@
     </section>
 
     {{-- Metrics --}}
-    <section class="cdetail-metrics" aria-label="Classroom overview">
+    <section class="cdetail-metrics {{ $isTeacher ? 'cdetail-metrics--teacher' : 'cdetail-metrics--student' }}" aria-label="Classroom overview">
         @if($isTeacher)
             <article class="cdetail-metric">
                 <span class="cdetail-metric-icon"><i class="fas fa-users"></i></span>
@@ -112,59 +112,26 @@
     </section>
 
     {{-- Content --}}
-    <div class="cdetail-grid {{ $isTeacher ? '' : 'cdetail-grid--single' }}">
-
-        {{-- Students --}}
-        @if($isTeacher)
-            <section class="cdetail-panel">
-                <div class="cdetail-panel-head">
-                    <h2 class="cdetail-panel-title"><i class="fas fa-users"></i> Students</h2>
-                    <span class="cdetail-badge">{{ $classroom->students->count() }}</span>
-                </div>
-
-                @if($classroom->students->count() > 0)
-                    <div class="cdetail-list">
-                        @foreach($classroom->students as $student)
-                            @php
-                                $stat = $studentStats->get($student->id);
-                                $submissionCount = $stat ? (int) $stat->total_submissions_count : 0;
-                            @endphp
-                            <div class="cdetail-student">
-                                <div class="cdetail-student-info">
-                                    <span class="cdetail-avatar">{{ strtoupper(substr($student->name ?? 'S', 0, 1)) }}</span>
-                                    <div class="cdetail-student-copy">
-                                        <div class="cdetail-student-name">{{ $student->name }}</div>
-                                        <div class="cdetail-student-email">{{ $student->email }}</div>
-                                    </div>
-                                </div>
-                                <div class="cdetail-student-side">
-                                    <span class="cdetail-chip">
-                                        <i class="fas fa-file-lines"></i> {{ $submissionCount }} submission{{ $submissionCount != 1 ? 's' : '' }}
-                                    </span>
-                                    <a href="{{ route('teacher.student.submissions', ['classroom' => $classroom->id, 'student' => $student->id]) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">
-                                        Review <i class="fas fa-arrow-right"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                @else
-                    <div class="cdetail-empty">
-                        <span class="cdetail-empty-icon"><i class="fas fa-user-plus"></i></span>
-                        <p class="cdetail-empty-title">No students enrolled yet</p>
-                        <p class="cdetail-empty-text">Share the access code above to invite students into this classroom.</p>
-                    </div>
+    <section class="cdetail-panel cdetail-unified">
+        <div class="cdetail-unified__head">
+            <div class="cdetail-tabs" role="tablist" aria-label="Classroom records">
+                <button type="button" class="cdetail-tab is-active" data-tab="assignments" role="tab" aria-selected="true" aria-controls="cdetail-tab-assignments">
+                    Assignments <span>{{ $assignments->count() }}</span>
+                </button>
+                @if($isTeacher)
+                    <button type="button" class="cdetail-tab" data-tab="students" role="tab" aria-selected="false" aria-controls="cdetail-tab-students">
+                        Students <span>{{ $classroom->students->count() }}</span>
+                    </button>
                 @endif
-            </section>
-        @endif
-
-        {{-- Assignments --}}
-        <section class="cdetail-panel">
-            <div class="cdetail-panel-head">
-                <h2 class="cdetail-panel-title"><i class="fas fa-list-check"></i> Assignments</h2>
-                <span class="cdetail-badge">{{ $assignments->count() }}</span>
             </div>
+            @if($isTeacher)
+                <a href="{{ route('assignment.create', $classroom->id) }}" class="cdetail-btn cdetail-btn--primary cdetail-btn--sm">
+                    <i class="fas fa-plus"></i> New assignment
+                </a>
+            @endif
+        </div>
 
+        <div class="cdetail-tab-panel is-active" id="cdetail-tab-assignments" data-tab-panel="assignments" role="tabpanel">
             @if($assignments->count() > 0)
                 <div class="cdetail-list">
                     @foreach($assignments as $assignment)
@@ -198,6 +165,13 @@
                                 @if($isTeacher)
                                     <a href="{{ route('assignment.show', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">View</a>
                                     <a href="{{ route('assignment.edit', $assignment->assignment_id) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">Edit</a>
+                                    <form method="POST" action="{{ route('assignment.destroy', $assignment->assignment_id) }}" onsubmit="return confirm('Delete this assignment? Student submissions for it will also be removed. This cannot be undone.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm cdetail-btn--danger">
+                                            <i class="fas fa-trash" aria-hidden="true"></i> Delete
+                                        </button>
+                                    </form>
                                 @else
                                     <button type="button" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm" data-open-assignment-modal="student-assignment-modal-{{ $assignment->assignment_id }}" aria-haspopup="dialog">View</button>
                                 @endif
@@ -217,9 +191,69 @@
                     @endif
                 </div>
             @endif
-        </section>
-    </div>
+        </div>
+
+        @if($isTeacher)
+            <div class="cdetail-tab-panel" id="cdetail-tab-students" data-tab-panel="students" role="tabpanel" hidden>
+                @if($classroom->students->count() > 0)
+                    <div class="cdetail-list">
+                        @foreach($classroom->students as $student)
+                            @php
+                                $stat = $studentStats->get($student->id);
+                                $submissionCount = $stat ? (int) $stat->total_submissions_count : 0;
+                            @endphp
+                            <div class="cdetail-student">
+                                <div class="cdetail-student-info">
+                                    <span class="cdetail-avatar">{{ strtoupper(substr($student->name ?? 'S', 0, 1)) }}</span>
+                                    <div class="cdetail-student-copy">
+                                        <div class="cdetail-student-name">{{ $student->name }}</div>
+                                        <div class="cdetail-student-email">{{ $student->email }}</div>
+                                    </div>
+                                </div>
+                                <div class="cdetail-student-side">
+                                    <span class="cdetail-chip">
+                                        <i class="fas fa-file-lines"></i> {{ $submissionCount }} submission{{ $submissionCount != 1 ? 's' : '' }}
+                                    </span>
+                                    <a href="{{ route('teacher.student.submissions', ['classroom' => $classroom->id, 'student' => $student->id]) }}" class="cdetail-btn cdetail-btn--ghost cdetail-btn--sm">
+                                        Review <i class="fas fa-arrow-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="cdetail-empty">
+                        <span class="cdetail-empty-icon"><i class="fas fa-user-plus"></i></span>
+                        <p class="cdetail-empty-title">No students enrolled yet</p>
+                        <p class="cdetail-empty-text">Share the access code above to invite students into this classroom.</p>
+                    </div>
+                @endif
+            </div>
+        @endif
+    </section>
 </div>
+
+<script>
+    (function () {
+        var tabs = document.querySelectorAll('.cdetail-tab');
+        var panels = document.querySelectorAll('.cdetail-tab-panel');
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                var name = tab.dataset.tab;
+                tabs.forEach(function (item) {
+                    var active = item === tab;
+                    item.classList.toggle('is-active', active);
+                    item.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                panels.forEach(function (panel) {
+                    var active = panel.dataset.tabPanel === name;
+                    panel.hidden = !active;
+                    panel.classList.toggle('is-active', active);
+                });
+            });
+        });
+    })();
+</script>
 
 {{-- Student-only assignment details: view in place instead of leaving the classroom. --}}
 @if(!$isTeacher)
