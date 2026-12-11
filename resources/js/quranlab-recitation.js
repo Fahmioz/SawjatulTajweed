@@ -1,6 +1,7 @@
 import { TajweedClient } from '@quran-lab/tajweedformer';
 import { judgeTake } from './quranlab-engine.js';
 import { enrichQalqalahWithAcoustics } from './qalqalah-acoustic.js';
+import { enrichMaddWithAcoustics } from './madd-acoustic.js';
 
 const panel = document.getElementById('quranLabRecitation');
 const status = document.getElementById('quranLabStatus');
@@ -13,7 +14,7 @@ const debugPanel = document.getElementById('quranLabDebug');
 const diagnosis = document.getElementById('quranLabDiagnosis');
 const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'gem'];
 const END_PADDING_MS = 150;
-const OPT_IN = ['qalqalah'];
+const OPT_IN = ['qalqalah', 'madd'];
 
 const state = {
     client: null,
@@ -163,6 +164,11 @@ async function evaluate(heads, info, audio = null) {
             frameMs,
             enabled: (calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off') !== 'off',
         });
+        enrichMaddWithAcoustics(result, audio.samples, audio.sampleRate, {
+            frameMs,
+            expectedText: info.expectedText || info.tajweedText || '',
+            enabled: (calibration.contexts[state.model.defaultContext].madd?.status ?? 'off') !== 'off',
+        });
     }
 
     return {
@@ -172,6 +178,8 @@ async function evaluate(heads, info, audio = null) {
         check_status: {
             qalqalah: calibration.contexts[state.model.defaultContext].qalqalah?.status ?? 'off',
             qalqalah_acoustic: result.acoustic_qalqalah?.available ? 'verified' : 'unavailable',
+            madd: calibration.contexts[state.model.defaultContext].madd?.status ?? 'off',
+            madd_acoustic: result.acoustic_madd?.available ? 'verified' : 'unavailable',
         },
         result,
     };
@@ -324,22 +332,86 @@ function renderResult(report, target) {
 
     const result = report.result;
     const findings = [];
-    const unchecked = (result.qalqalah || []).filter((item) => item.verdict === 'unchecked').length;
-    for (const item of result.qalqalah) {
-        if (!item.flagged?.strict && item.verdict !== 'weak') continue;
-        const wordIndex = result.path_word[item.i];
-        const location = Number.isInteger(wordIndex) && wordIndex >= 0
+    const locationFor = (index) => {
+        const wordIndex = result.path_word[index];
+        return Number.isInteger(wordIndex) && wordIndex >= 0
             ? `word ${wordIndex + 1}`
             : 'this part';
-        findings.push(`Weak or missing Qalqalah bounce detected near ${location}. Listen again for a clear, light bounce before the next sound.`);
+    };
+    const unchecked = (result.qalqalah || []).filter((item) => item.verdict === 'unchecked').length;
+    const maddRequiredMinS = (item) => {
+        const acoustic = item.acoustic || {};
+        if (Number.isFinite(acoustic.required_min_s)) return acoustic.required_min_s;
+        if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 6) return 1.8;
+        if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 4) return 1.0;
+        return 0.45;
+    };
+    const maddRequiredMaxS = (item) => {
+        const acoustic = item.acoustic || {};
+        if (Number.isFinite(acoustic.required_max_s)) return acoustic.required_max_s;
+        if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 4) return 2.5;
+        return 1.25;
+    };
+    const maddHoldText = (item) => {
+        const acoustic = item.acoustic || {};
+        if (!Number.isFinite(acoustic.held_s)) return '';
+        if (item.verdict_reason === 'too_long') {
+            return ` (held ${acoustic.held_s.toFixed(2)}s, max ${maddRequiredMaxS(item).toFixed(2)}s)`;
+        }
+        return ` (held ${acoustic.held_s.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
+    };
+    const maddIssueLabel = (item) => {
+        if (item.verdict_reason === 'missed') return 'missed';
+        if (item.verdict_reason === 'too_long') return 'too long';
+        return 'too short';
+    };
+
+    let qalqalahWeak = 0;
+    for (const item of result.qalqalah) {
+        if (!item.flagged?.strict && item.verdict !== 'weak') continue;
+        qalqalahWeak++;
+        findings.push(`Weak or missing Qalqalah bounce detected near ${locationFor(item.i)}. Listen again for a clear, light bounce before the next sound.`);
     }
 
-    heading.textContent = 'Qalqalah feedback';
-    message.textContent = findings.length
-        ? `Weak or missing Qalqalah bounce detected in ${findings.length} place(s).`
+    let maddWeak = 0;
+    const maddBadLocations = [];
+    for (const item of result.madd?.items || []) {
+        if (!item.flagged?.strict && item.verdict !== 'weak') continue;
+        maddWeak++;
+        maddBadLocations.push(`${locationFor(item.i)} (${maddIssueLabel(item)})`);
+        if (item.verdict_reason === 'missed') {
+            const heldPart = Number.isFinite(item.acoustic?.held_s)
+                ? ` (held ${item.acoustic.held_s.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`
+                : ` (needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
+            findings.push(`Missed Madd near ${locationFor(item.i)}${heldPart} — hold the vowel for its full count.`);
+        } else if (item.verdict_reason === 'too_long') {
+            findings.push(`Madd held too long near ${locationFor(item.i)}${maddHoldText(item)} — shorten it to the required count.`);
+        } else {
+            findings.push(`Madd too short near ${locationFor(item.i)}${maddHoldText(item)} — hold the vowel slightly longer.`);
+        }
+    }
+    const maddTotal = (result.madd?.items || [])
+        .filter((item) => item.verdict_reason !== 'lazim_disabled').length;
+    const maddPassedCount = (result.madd?.items || [])
+        .filter((item) => item.verdict === 'pass').length;
+
+    heading.textContent = (result.madd?.items || []).length ? 'Recitation feedback' : 'Qalqalah feedback';
+    const summaryParts = [];
+    if (qalqalahWeak) summaryParts.push(`Weak or missing Qalqalah bounce detected in ${qalqalahWeak} place(s).`);
+    if (maddTotal > 0) {
+        const badList = [...new Set(maddBadLocations)];
+        summaryParts.push(`Accurate: ${maddPassedCount}/${maddTotal}. Too short, too long, or missed: ${badList.length ? badList.join(', ') : 'none'}.`);
+    }
+    const maddPassedHolds = (result.madd?.items || [])
+        .filter((item) => item.verdict === 'pass' && Number.isFinite(item.acoustic?.held_s))
+        .map((item) => `${locationFor(item.i)} ${item.acoustic.held_s.toFixed(2)}s`);
+    message.textContent = summaryParts.length
+        ? summaryParts.join(' ')
         : unchecked
             ? `${unchecked} place(s) could not be acoustically checked. That does not confirm every bounce was correct.`
-            : 'No weak bounce was flagged. That does not confirm every sound was recited correctly.';
+            : maddPassedHolds.length
+                ? `No weak bounce or short Madd was flagged. Detected Madd holds: ${maddPassedHolds.join(', ')}. That does not confirm every sound was recited correctly.`
+                : 'No weak bounce or short Madd was flagged. That does not confirm every sound was recited correctly.';
     target.append(heading, message);
     if (findings.length) {
         const list = document.createElement('ul');

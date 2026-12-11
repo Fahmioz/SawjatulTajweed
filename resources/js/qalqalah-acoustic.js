@@ -56,7 +56,7 @@ function dbRatio(numerator, denominator) {
     return 20 * Math.log10(numerator / denominator);
 }
 
-function buildEnvelope(samples, sampleRate) {
+export function buildEnvelope(samples, sampleRate) {
     const hop = Math.max(1, Math.round(sampleRate * 0.002));
     const window = Math.max(hop, Math.round(sampleRate * 0.008));
     const prefix = new Float64Array(samples.length + 1);

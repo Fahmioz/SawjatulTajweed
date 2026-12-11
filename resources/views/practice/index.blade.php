@@ -830,7 +830,7 @@
                 <div class="quranlab-recitation__heard" id="quranLabHeard" dir="rtl" lang="ar" aria-live="polite"></div>
                 <div class="quranlab-recitation__result" id="quranLabResult" aria-live="polite"></div>
                 <p class="qalqalah-feedback__note">
-                    Qalqalah (القلقلة) is the light bounce on ق، ط، ب، ج، د when they have sukun or when you stop on them. These automatic checks are still being evaluated and may miss issues; no warning does not prove the sound was correct. Ask your teacher if unsure.
+                    Qalqalah (القلقلة) is the light bounce on ق، ط، ب، ج، د when they have sukun or when you stop on them. Madd (المد) is also checked by how long each vowel is held. These automatic checks are still being evaluated and may miss issues; no warning does not prove the sound was correct. Ask your teacher if unsure.
                 </p>
                 <div class="quranlab-recitation__debug" id="quranLabDebug" hidden>
                     <button type="button" class="btn btn-secondary" id="quranLabSample" hidden>Play SDK sample clip</button>
@@ -968,6 +968,52 @@
                 : 'this part';
         }
 
+        function maddRequiredMinS(item) {
+            var acoustic = item.acoustic || {};
+            if (Number.isFinite(acoustic.required_min_s)) return acoustic.required_min_s;
+            if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 6) return 1.8;
+            if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 4) return 1.0;
+            return 0.45;
+        }
+
+        function maddRequiredMaxS(item) {
+            var acoustic = item.acoustic || {};
+            if (Number.isFinite(acoustic.required_max_s)) return acoustic.required_max_s;
+            if (Number.isFinite(acoustic.required_counts) && acoustic.required_counts >= 4) return 2.5;
+            return 1.25;
+        }
+
+        function maddHoldText(item) {
+            var acoustic = item.acoustic || {};
+            if (!Number.isFinite(acoustic.held_s)) return '';
+            if (item.verdict_reason === 'too_long') {
+                return ' (held ' + acoustic.held_s.toFixed(2) + 's, max '
+                    + maddRequiredMaxS(item).toFixed(2) + 's)';
+            }
+            return ' (held ' + acoustic.held_s.toFixed(2) + 's, needs at least '
+                + maddRequiredMinS(item).toFixed(2) + 's)';
+        }
+
+        function maddIssueLabel(item) {
+            if (item.verdict_reason === 'missed') return 'missed';
+            if (item.verdict_reason === 'too_long') return 'too long';
+            return 'too short';
+        }
+
+        function arabicWordAt(index) {
+            var wordIndex = Number.isInteger(index)
+                && Array.isArray(report.result.path_word)
+                ? report.result.path_word[index]
+                : null;
+            var plain = (currentExpectedText || currentTajweedText || '')
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/[﴿﴾۝]/g, ' ');
+            var words = plain.split(/\s+/).filter(function(word) { return word.length > 0; });
+            return Number.isInteger(wordIndex) && words[wordIndex]
+                ? words[wordIndex]
+                : wordLocation(index);
+        }
+
         function addSection(title, summary, entries) {
             var section = document.createElement('section');
             var heading = document.createElement('h3');
@@ -1027,6 +1073,50 @@
             return 'Weak or missing Qalqalah bounce detected near ' + wordLocation(item.i) + '. Listen again for a clear, light bounce (قلقلة) before the next sound.';
         });
         addSection('Qalqalah', qalqalahSummary, qalqalahEntries);
+
+        var maddItems = (report.result.madd && Array.isArray(report.result.madd.items))
+            ? report.result.madd.items.filter(function(item) { return item && Number.isInteger(item.i); })
+            : [];
+        if (maddItems.length) {
+            var maddPassed = maddItems.filter(function(item) { return item.verdict === 'pass'; });
+            var maddFindings = maddItems.filter(function(item) {
+                return item.verdict === 'weak' || (item.flagged && item.flagged.strict === true);
+            });
+            var maddChecked = maddItems.filter(function(item) {
+                return item.verdict === 'pass' || item.verdict === 'weak' || Number.isFinite(item.ratio);
+            });
+            var maddTotal = maddItems.filter(function(item) { return item.verdict_reason !== 'lazim_disabled'; }).length;
+            var maddBadWords = maddFindings
+                .map(function(item) { return arabicWordAt(item.i) + ' (' + maddIssueLabel(item) + ')'; })
+                .filter(function(text, index, arr) { return arr.indexOf(text) === index; });
+            var maddSummary = report.check_status?.madd === 'off'
+                ? 'Madd feedback is not available for this recitation.'
+                : !maddChecked.length
+                    ? 'We could not measure the Madd length in this take. Try recording again.'
+                    : 'Accurate: ' + maddPassed.length + '/' + maddTotal
+                        + '. Too short, too long, or missed: '
+                        + (maddBadWords.length ? maddBadWords.join(', ') : 'none') + '.';
+            var maddEntries = maddFindings.map(function(item) {
+                if (item.verdict_reason === 'missed') {
+                    var heldPart = item.acoustic && Number.isFinite(item.acoustic.held_s)
+                        ? ' (held ' + item.acoustic.held_s.toFixed(2) + 's, needs at least ' + maddRequiredMinS(item).toFixed(2) + 's)'
+                        : ' (needs at least ' + maddRequiredMinS(item).toFixed(2) + 's)';
+                    return 'Missed Madd near ' + arabicWordAt(item.i) + heldPart + ' — hold the vowel for its full count.';
+                }
+                return item.verdict_reason === 'too_long'
+                    ? 'Madd held too long near ' + arabicWordAt(item.i) + maddHoldText(item) + ' — shorten it to the required count.'
+                    : 'Madd too short near ' + arabicWordAt(item.i) + maddHoldText(item) + ' — hold the vowel slightly longer.';
+            }).filter(function(text, index, arr) { return arr.indexOf(text) === index; });
+            if (!maddFindings.length && maddPassed.length) {
+                var detectedHolds = maddPassed
+                    .filter(function(item) { return item.acoustic && Number.isFinite(item.acoustic.held_s); })
+                    .map(function(item) { return wordLocation(item.i) + ' ' + item.acoustic.held_s.toFixed(2) + 's'; });
+                if (detectedHolds.length) {
+                    maddSummary += ' Detected holds: ' + detectedHolds.join(', ') + '.';
+                }
+            }
+            addSection('Madd (Elongation)', maddSummary, maddEntries);
+        }
 
     }
 
@@ -1175,7 +1265,9 @@
                 quranLabAnalysisPromise = window.QuranLabRecitation.start(stream, {
                     surah: Number(currentSurah),
                     ayahFrom: Number(currentAyah),
-                    ayahTo: Number(currentAyah)
+                    ayahTo: Number(currentAyah),
+                    expectedText: currentExpectedText || '',
+                    tajweedText: currentTajweedText || ''
                 }).then(function(report) {
                     if (report) currentQuranLabReport = report;
                 });

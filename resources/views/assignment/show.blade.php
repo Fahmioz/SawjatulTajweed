@@ -415,7 +415,25 @@
                                 }
                             }
                             foreach (($engine['madd']['items'] ?? []) as $item) {
-                                if (!empty($item['flagged']['strict'])) $findings[] = 'Possible madd-length difference at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
+                                if (!empty($item['flagged']['strict']) || ($item['verdict'] ?? '') === 'weak') {
+                                    $acoustic = $item['acoustic'] ?? [];
+                                    $reason = $item['verdict_reason'] ?? '';
+                                    $reqS = $acoustic['required_min_s'] ?? null;
+                                    if ($reqS === null) {
+                                        $reqCounts = $acoustic['required_counts'] ?? null;
+                                        $reqS = $reqCounts >= 6 ? 1.8 : ($reqCounts >= 4 ? 1.0 : 0.45);
+                                    }
+                                    $maxS = $acoustic['required_max_s'] ?? ((($acoustic['required_counts'] ?? 2) >= 4) ? 2.5 : 1.25);
+                                    $hold = '';
+                                    if ($reason === 'missed') {
+                                        $hold = ' (no hold of at least ' . number_format((float) $reqS, 2) . 's detected)';
+                                    } elseif ($reason === 'too_long' && isset($acoustic['held_s']) && $maxS !== null) {
+                                        $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, max ' . number_format((float) $maxS, 2) . 's)';
+                                    } elseif (isset($acoustic['held_s'])) {
+                                        $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, needs at least ' . number_format((float) $reqS, 2) . 's)';
+                                    }
+                                    $findings[] = ($reason === 'too_long' ? 'Madd held too long at unit ' : ($reason === 'missed' ? 'Madd missed at unit ' : 'Madd too short at unit ')) . ((int) ($item['i'] ?? -1) + 1) . $hold . ($reason === 'too_long' ? ' — shorten it to the required count.' : ($reason === 'missed' ? '.' : ' — hold the vowel slightly longer.'));
+                                }
                             }
                             foreach (($engine['qalqalah'] ?? []) as $item) {
                                 if (!empty($item['flagged']['strict']) || ($item['verdict'] ?? '') === 'weak') $findings[] = 'Weak or missing Qalqalah bounce detected at unit ' . ((int) ($item['i'] ?? -1) + 1) . '.';
