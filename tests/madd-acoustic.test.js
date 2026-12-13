@@ -127,6 +127,25 @@ test('silent take cannot pass Madd', () => {
     assert.notEqual(item.verdict, 'pass', JSON.stringify(item.acoustic));
     assert.equal(item.verdict, 'weak');
     assert.equal(item.verdict_reason, 'missed');
+    // Displayed seconds must be the gated value: near-silence reports 0,
+    // never the raw noise-run length (no "(held 0.87s, needs at least 0.45s)").
+    assert.equal(item.acoustic.held_s, 0, JSON.stringify(item.acoustic));
+});
+
+test('quiet vowel tail held 0.87s passes on duration alone (no secondary veto)', () => {
+    const samples = makeSamples(1.6);
+    fillSine(samples, 0.10, 0.20, 0.5);
+    fillSine(samples, 0.20, 0.22, 0.05, 90);
+    fillSine(samples, 0.22, 0.32, 0.5);
+    fillSine(samples, 0.32, 0.34, 0.05, 90);
+    fillSine(samples, 0.34, 0.42, 0.5);
+    fillSine(samples, 0.42, 0.44, 0.05, 90);
+    fillSine(samples, 0.44, 1.31, 0.01); // 0.87 s hold at very low volume (tail of a long take)
+    const result = maddResult(1.31);
+    enrichMaddWithAcoustics(result, samples, SR, { frameMs: 20 });
+    const item = result.madd.items[0];
+    assert.equal(item.verdict, 'pass', JSON.stringify(item.acoustic));
+    assert.ok(item.acoustic.held_s >= 0.45 && item.acoustic.held_s <= 1.25, JSON.stringify(item.acoustic));
 });
 
 test('exaggerated hold past the aligned span still passes', () => {
@@ -350,6 +369,108 @@ test('brief breath dip inside a long hold does not split it', () => {
     const item = result.madd.items[0];
     assert.ok(item.acoustic.held_s >= 1.9, JSON.stringify(item.acoustic));
     assert.equal(item.verdict, 'pass', JSON.stringify(item.acoustic));
+});
+
+test('abrupt level step into a quieter following sound ends the run (no tail inflation)', () => {
+    const samples = makeSamples(2.2);
+    fillSine(samples, 0.10, 0.20, 0.5);
+    fillSine(samples, 0.20, 0.22, 0.05, 90);
+    fillSine(samples, 0.22, 0.32, 0.5);
+    fillSine(samples, 0.32, 0.34, 0.05, 90);
+    fillSine(samples, 0.34, 0.42, 0.5);
+    fillSine(samples, 0.42, 0.44, 0.05, 90);
+    fillSine(samples, 0.44, 1.54, 0.5); // 1.10 s vowel
+    fillSine(samples, 1.54, 1.84, 0.12, 90); // quieter sustained consonant (e.g. noon murmur)
+    const result = maddResult(1.54);
+    enrichMaddWithAcoustics(result, samples, SR, { frameMs: 20 });
+    const item = result.madd.items[0];
+    assert.equal(item.verdict, 'pass', JSON.stringify(item.acoustic));
+    assert.ok(item.acoustic.held_s < 1.25, JSON.stringify(item.acoustic));
+});
+
+test('wave and dagger marks in one word apply per token, not per word', () => {
+    const samples = makeSamples(2.4);
+    fillSine(samples, 0.10, 0.20, 0.5);
+    fillSine(samples, 0.20, 0.22, 0.05, 90);
+    fillSine(samples, 0.22, 1.42, 0.5); // wave arm: 1.20 s
+    fillSine(samples, 1.42, 1.46, 0.05, 90);
+    fillSine(samples, 1.46, 1.52, 0.2, 300);
+    fillSine(samples, 1.52, 1.54, 0.05, 90);
+    fillSine(samples, 1.54, 2.14, 0.5); // dagger arm: 0.60 s
+    const result = {
+        path: [31, 34, 2, 34, 31],
+        path_word: [0, 0, 0, 0, 0],
+        spans: [[0, 5, 10], [1, 11, 71], [2, 73, 76], [3, 77, 107], [4, 107, 112]],
+        madd: { short_vowel_median_frames: 5, items: [] },
+        has_flags: false,
+    };
+    enrichMaddWithAcoustics(result, samples, SR, {
+        frameMs: 20,
+        expectedText: 'ءَآلْـَٔـٰنَ',
+    });
+    const byIndex = new Map(result.madd.items.map((item) => [item.i, item]));
+    assert.equal(byIndex.get(1)?.wave_madd, true, JSON.stringify(result.madd.items));
+    assert.equal(byIndex.get(1)?.acoustic?.required_min_s, 1.0);
+    assert.equal(byIndex.get(3)?.dagger_madd, true, JSON.stringify(result.madd.items));
+    assert.equal(byIndex.get(3)?.acoustic?.required_min_s, 0.45);
+    assert.equal(byIndex.get(3)?.acoustic?.required_max_s, 1.25);
+    assert.equal(byIndex.get(3)?.verdict, 'pass', JSON.stringify(byIndex.get(3)?.acoustic));
+});
+
+test('fimaa: fi (2) first and wave maa (4-6) second keep their own rules', () => {
+    const samples = makeSamples(3.3);
+    fillSine(samples, 0.10, 0.20, 0.5);
+    fillSine(samples, 0.20, 0.22, 0.05, 90);
+    fillSine(samples, 0.22, 0.32, 0.5);
+    fillSine(samples, 0.32, 0.34, 0.05, 90);
+    fillSine(samples, 0.34, 0.42, 0.5);
+    fillSine(samples, 0.42, 0.44, 0.05, 90);
+    fillSine(samples, 0.44, 1.08, 0.5); // فِي: 0.64 s
+    fillSine(samples, 1.08, 1.10, 0.05, 90);
+    fillSine(samples, 1.10, 1.16, 0.5); // short meem vowel
+    fillSine(samples, 1.16, 1.18, 0.05, 90);
+    fillSine(samples, 1.18, 2.98, 0.5); // مَآ wave: 1.80 s
+    const result = {
+        path: [31, 35, 31, 34],
+        path_word: [0, 0, 0, 0],
+        spans: [[0, 5, 10], [1, 22, 54], [2, 55, 58], [3, 59, 149]],
+        madd: { short_vowel_median_frames: 5, items: [] },
+        has_flags: false,
+    };
+    enrichMaddWithAcoustics(result, samples, SR, { frameMs: 20, expectedText: 'فِيمَآ' });
+    const byIndex = new Map(result.madd.items.map((item) => [item.i, item]));
+    assert.equal(byIndex.get(1)?.wave_madd, false, JSON.stringify(result.madd.items));
+    assert.equal(byIndex.get(1)?.acoustic?.required_min_s, 0.45);
+    assert.equal(byIndex.get(1)?.acoustic?.required_max_s, 1.25);
+    assert.equal(byIndex.get(1)?.verdict, 'pass', JSON.stringify(byIndex.get(1)?.acoustic));
+    assert.equal(byIndex.get(3)?.wave_madd, true, JSON.stringify(result.madd.items));
+    assert.equal(byIndex.get(3)?.acoustic?.required_min_s, 1.0);
+    assert.equal(byIndex.get(3)?.verdict, 'pass', JSON.stringify(byIndex.get(3)?.acoustic));
+});
+
+test('verse-final madd + single consonant is arid lissukun (0.45-2.50s)', () => {
+    const samples = makeSamples(2.2);
+    fillSine(samples, 0.10, 0.20, 0.5);
+    fillSine(samples, 0.20, 0.22, 0.05, 90);
+    fillSine(samples, 0.22, 0.32, 0.5);
+    fillSine(samples, 0.32, 0.34, 0.05, 90);
+    fillSine(samples, 0.34, 0.42, 0.5);
+    fillSine(samples, 0.42, 0.44, 0.05, 90);
+    fillSine(samples, 0.44, 1.74, 0.5); // ii before final meem: 1.30 s
+    fillSine(samples, 1.74, 1.94, 0.15, 120);
+    const result = {
+        path: [31, 33, 35, 25],
+        path_word: [0, 0, 0, 0],
+        spans: [[0, 5, 10], [1, 11, 16], [2, 22, 87], [3, 87, 97]],
+        madd: { short_vowel_median_frames: 5, items: [] },
+        has_flags: false,
+    };
+    enrichMaddWithAcoustics(result, samples, SR, { frameMs: 20, expectedText: 'عَظِيمٌ' });
+    const item = result.madd.items.find((it) => it.i === 2);
+    assert.equal(item?.arid_madd, true, JSON.stringify(result.madd.items));
+    assert.equal(item?.acoustic?.required_min_s, 0.45);
+    assert.equal(item?.acoustic?.required_max_s, 2.5);
+    assert.equal(item?.verdict, 'pass', JSON.stringify(item?.acoustic));
 });
 
 test('strong waveform hold passes even when engine count disagrees', () => {

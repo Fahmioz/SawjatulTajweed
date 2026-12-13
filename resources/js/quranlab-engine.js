@@ -464,6 +464,8 @@ export function judgeTake({
     tokens,
     set = 'strict',
     optIn = [],
+    skipWordReadout = false,
+    sitesForUnits = null,
 }) {
     if (!calibration) throw new Error('The loaded model has no calibration; recitation feedback is unavailable.');
     const context = calibration.contexts?.[contextName];
@@ -490,8 +492,14 @@ export function judgeTake({
     const siteResults = [];
     const calibrationClassOrder = calibration.classes || [];
 
+    const siteUnitSet = sitesForUnits ? new Set(sitesForUnits) : null;
+
     path.forEach((token, index) => {
         if (!SITE_CONSONANTS.includes(token)) return;
+        // Long takes: only score sites the caller actually needs (e.g.
+        // Qalqalah consonant identity). Each skipped site avoids ~60
+        // full-path likelihood recomputations.
+        if (siteUnitSet && !siteUnitSet.has(index)) return;
         const window = [token];
         if (VOWELS.includes(path[index + 1])) window.push(path[index + 1]);
 
@@ -539,7 +547,9 @@ export function judgeTake({
     const madd = runMadd(context, input, path, spans, selected, selectedOptIn);
     const qalqalah = runQalqalah(context, path, pathWord, spans, qalqalahHead, selected, selectedOptIn);
     const gemination = runGemination(context, path, input, spans, gemHead, selected, selectedOptIn);
-    const wordsResult = runWordReadout(context, input, path, pathWord, headA, headB, baselines, caches, selectedOptIn);
+    const wordsResult = skipWordReadout
+        ? []
+        : runWordReadout(context, input, path, pathWord, headA, headB, baselines, caches, selectedOptIn);
 
     const sitesFlagged = siteResults.some((site) => site.flagged[set]?.classes.length);
     const maddFlagged = madd.items.some((item) => item.flagged[set]);

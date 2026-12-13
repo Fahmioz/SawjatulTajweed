@@ -2,6 +2,7 @@ import { TajweedClient } from '@quran-lab/tajweedformer';
 import { judgeTake } from './quranlab-engine.js';
 import { enrichQalqalahWithAcoustics } from './qalqalah-acoustic.js';
 import { enrichMaddWithAcoustics } from './madd-acoustic.js';
+import { enrichGhunnahWithAcoustics } from './ghunnah-acoustic.js';
 
 const panel = document.getElementById('quranLabRecitation');
 const status = document.getElementById('quranLabStatus');
@@ -12,7 +13,7 @@ const retryHint = document.getElementById('quranLabRetryHint');
 const sampleButton = document.getElementById('quranLabSample');
 const debugPanel = document.getElementById('quranLabDebug');
 const diagnosis = document.getElementById('quranLabDiagnosis');
-const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'gem'];
+const HEADS = ['log_probs', 'inter1_log_probs', 'timing_log_probs', 'attr_qalqalah', 'attr_ghunna', 'gem'];
 const END_PADDING_MS = 150;
 const OPT_IN = ['qalqalah', 'madd'];
 const MAX_AYAH_RANGE = 50; // longest assignment range we judge in one take
@@ -106,6 +107,11 @@ async function checkOrigin(key) {
 async function initialize() {
     if (!panel) return false;
     const key = import.meta.env.VITE_QURANLAB_KEY;
+    if (key) {
+        // Fingerprint only (never the full key): the correct portal app
+        // (web:local:kqxpomzvdcgu) ends with the tail shown for the VITE key.
+        console.debug('[QuranLab] key fingerprint', `${key.slice(0, 3)}…${key.slice(-4)}`, 'appMatch=', key.includes('kqxpomzvdcgu'));
+    }
     if (!key) {
         setStatus('Recitation feedback is not set up on this page. You can still save your recording.');
         return false;
@@ -199,14 +205,31 @@ async function evaluate(heads, info, audio = null) {
     };
     let result;
     try {
+        const fullInput = await buildInput(info.ayahFrom, info.ayahTo);
+        // Long verses: per-site/per-word alternative scoring recomputes
+        // full-path likelihoods and can freeze the page. For long takes,
+        // skip the word readout and score sites only at Qalqalah
+        // consonants (needed for identity) — Madd/Qalqalah/Ghunnah results
+        // are unaffected.
+        const normalizedPath = fullInput.units.filter((unit) => unit !== 1);
+        const timingHeadForLength = heads.get ? heads.get('timing_log_probs') : heads.timing_log_probs;
+        const isLongTake = normalizedPath.length > 140 || (timingHeadForLength?.frames ?? 0) > 1500;
+        const qalqalahLetters = new Set([3, 6, 9, 17, 22]);
+        const sitesForUnits = isLongTake
+            ? normalizedPath
+                .map((token, index) => (qalqalahLetters.has(token) ? index : -1))
+                .filter((index) => index >= 0)
+            : undefined;
         result = judgeTake({
             heads,
             calibration,
             contextName: state.model.defaultContext,
-            input: await buildInput(info.ayahFrom, info.ayahTo),
+            input: fullInput,
             tokens: state.model.tokens,
             set: 'strict',
             optIn: OPT_IN,
+            skipWordReadout: isLongTake,
+            sitesForUnits,
         });
     } catch (rangeError) {
         if (info.ayahTo <= info.ayahFrom) throw rangeError;
@@ -256,6 +279,16 @@ async function evaluate(heads, info, audio = null) {
         } catch (error) {
             console.error('Madd acoustic check failed; keeping model result.', error);
         }
+        try {
+            enrichGhunnahWithAcoustics(result, audio.samples, audio.sampleRate, {
+                frameMs,
+                expectedText: info.expectedText || info.tajweedText || '',
+                ghunnaHead: heads.get ? heads.get('attr_ghunna') : heads.attr_ghunna,
+                enabled: (calibration.contexts[state.model.defaultContext].madd?.status ?? 'off') !== 'off',
+            });
+        } catch (error) {
+            console.error('Ghunnah acoustic check failed; keeping model result.', error);
+        }
     }
 
     return {
@@ -268,6 +301,7 @@ async function evaluate(heads, info, audio = null) {
             qalqalah_acoustic: result.acoustic_qalqalah?.available ? 'verified' : 'unavailable',
             madd: calibration.contexts[state.model.defaultContext].madd?.status ?? 'off',
             madd_acoustic: result.acoustic_madd?.available ? 'verified' : 'unavailable',
+            ghunnah_acoustic: result.acoustic_ghunnah?.available ? 'verified' : 'unavailable',
         },
         result,
     };
@@ -489,11 +523,14 @@ function renderResult(report, target) {
     };
     const maddHoldText = (item) => {
         const acoustic = item.acoustic || {};
-        if (!Number.isFinite(acoustic.held_s)) return '';
+        // Unavailable (near-silence) acoustics carry no measured hold; the
+        // effective held value they were gated on is 0, never a raw run.
+        const heldS = acoustic.available === false ? 0 : acoustic.held_s;
+        if (!Number.isFinite(heldS)) return '';
         if (item.verdict_reason === 'too_long') {
-            return ` (held ${acoustic.held_s.toFixed(2)}s, max ${maddRequiredMaxS(item).toFixed(2)}s)`;
+            return ` (held ${heldS.toFixed(2)}s, max ${maddRequiredMaxS(item).toFixed(2)}s)`;
         }
-        return ` (held ${acoustic.held_s.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
+        return ` (held ${heldS.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
     };
     const maddIssueLabel = (item) => {
         if (item.verdict_reason === 'missed') return 'missed';
@@ -515,7 +552,7 @@ function renderResult(report, target) {
         maddWeak++;
         maddBadLocations.push(`${arabicWordAt(item.i)} (${maddIssueLabel(item)})`);
         if (item.verdict_reason === 'missed') {
-            const heldPart = Number.isFinite(item.acoustic?.held_s)
+            const heldPart = Number.isFinite(item.acoustic?.held_s) && item.acoustic.available !== false
                 ? ` (held ${item.acoustic.held_s.toFixed(2)}s, needs at least ${maddRequiredMinS(item).toFixed(2)}s)`
                 : ` (needs at least ${maddRequiredMinS(item).toFixed(2)}s)`;
             findings.push(`Missed Madd near ${arabicWordAt(item.i)}${heldPart} — hold the vowel for its full count.`);
@@ -525,28 +562,54 @@ function renderResult(report, target) {
             findings.push(`Madd too short near ${arabicWordAt(item.i)}${maddHoldText(item)} — hold the vowel slightly longer.`);
         }
     }
+    // Ghunnah / Ikhfa findings (same concise format, rule-tagged).
+    const ghunnahItems = result.ghunnah || [];
+    const ghunnahBadLocations = [];
+    for (const item of ghunnahItems) {
+        if (!item.flagged?.strict && item.verdict !== 'weak') continue;
+        const word = arabicWordAt(item.i);
+        ghunnahBadLocations.push(`${word} (${item.rule} - ${maddIssueLabel(item)})`);
+        if (item.verdict_reason === 'missed') {
+            findings.push(`Missed ${item.rule} near ${word}${Number.isFinite(item.acoustic?.held_s) && item.acoustic.available !== false ? ` (held ${item.acoustic.held_s.toFixed(2)}s, needs at least 0.45s)` : ' (needs at least 0.45s)'} — hold the nasal sound for 2 harakah.`);
+        } else if (item.verdict_reason === 'too_long') {
+            findings.push(`${item.rule} held too long near ${word} (held ${item.acoustic?.held_s?.toFixed(2)}s, max ${(item.acoustic?.required_max_s ?? 1.35).toFixed(2)}s) — shorten the nasal hold.`);
+        } else {
+            findings.push(`${item.rule} too short near ${word} (held ${item.acoustic?.held_s?.toFixed(2)}s, needs at least 0.45s) — hold the nasal sound for 2 harakah.`);
+        }
+    }
     const maddTotal = (result.madd?.items || [])
         .filter((item) => item.verdict_reason !== 'lazim_disabled').length;
     const maddPassedCount = (result.madd?.items || [])
         .filter((item) => item.verdict === 'pass').length;
+    const ghunnahTotal = ghunnahItems.length;
+    const ghunnahPassedCount = ghunnahItems.filter((item) => item.verdict === 'pass').length;
+    const accurateTotal = maddTotal + ghunnahTotal;
+    const accurateCount = maddPassedCount + ghunnahPassedCount;
 
-    heading.textContent = (result.madd?.items || []).length ? 'Recitation feedback' : 'Qalqalah feedback';
+    heading.textContent = (result.madd?.items || []).length || ghunnahItems.length ? 'Recitation feedback' : 'Qalqalah feedback';
     const summaryParts = [];
     if (qalqalahWeak) summaryParts.push(`Weak or missing Qalqalah bounce detected in ${qalqalahWeak} place(s).`);
-    if (maddTotal > 0) {
-        const badList = [...new Set(maddBadLocations)];
-        summaryParts.push(`Accurate: ${maddPassedCount}/${maddTotal}. Too short, too long, or missed: ${badList.length ? badList.join(', ') : 'none'}.`);
-    }
-    const maddPassedHolds = (result.madd?.items || [])
+    const detectedHolds = [
+        ...(result.madd?.items || []),
+        ...ghunnahItems,
+    ]
         .filter((item) => item.verdict === 'pass' && Number.isFinite(item.acoustic?.held_s))
         .map((item) => `${arabicWordAt(item.i)} ${item.acoustic.held_s.toFixed(2)}s`);
+    if (accurateTotal > 0) {
+        const badList = [...new Set([
+            ...maddBadLocations.map((text) => text.replace(/^(.+) \(/, '$1 (Madd - ')),
+            ...ghunnahBadLocations,
+        ])];
+        summaryParts.push(
+            `Accurate: ${accurateCount}/${accurateTotal}. Issues: ${badList.length ? badList.join(', ') : 'none'}. `
+            + `Detected holds: ${detectedHolds.length ? detectedHolds.join(', ') : 'none'}.`,
+        );
+    }
     message.textContent = summaryParts.length
         ? summaryParts.join(' ')
         : unchecked
             ? `${unchecked} place(s) could not be acoustically checked. That does not confirm every bounce was correct.`
-            : maddPassedHolds.length
-                ? `No weak bounce or short Madd was flagged. Detected Madd holds: ${maddPassedHolds.join(', ')}. That does not confirm every sound was recited correctly.`
-                : 'No weak bounce or short Madd was flagged. That does not confirm every sound was recited correctly.';
+            : 'No weak bounce or short Madd was flagged. That does not confirm every sound was recited correctly.';
     target.append(heading, message);
     if (findings.length) {
         const list = document.createElement('ul');

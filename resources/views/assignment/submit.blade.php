@@ -8,7 +8,7 @@
 @endsection
 
 @section('page-styles')
-    <link rel="stylesheet" href="{{ asset('css/submit-assignment.css') }}?v=8">
+    <link rel="stylesheet" href="{{ asset('css/submit-assignment.css') }}?v=11">
     <link rel="stylesheet" href="{{ asset('css/assignment-show.css') }}?v=4">
 @endsection
 
@@ -208,6 +208,10 @@
                     <div class="recording-status">
                         <div class="status-text" id="recordingStatus">Ready to record</div>
                         <div class="recording-timer" id="recordingTimer">00:00</div>
+                        <div class="mic-level-wrap">
+                            <div class="mic-level" aria-hidden="true"><span id="micLevelBar"></span></div>
+                            <p class="mic-level-label">Mic level — keep it steady; if it drops, move closer to the mic</p>
+                        </div>
                     </div>
                     
                     <div class="control-buttons">
@@ -338,6 +342,6 @@
         defaultSubmitLabel: @json($submission ? 'Save Changes' : 'Submit Assignment'),
     };
 </script>
-<script src="{{ asset('js/assignment-submit.js') }}?v=7"></script>
+<script src="{{ asset('js/assignment-submit.js') }}?v=9"></script>
 @vite('resources/js/quranlab-recitation.js')
 @endsection

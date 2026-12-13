@@ -547,6 +547,14 @@ class StudentController extends Controller
             $surahNumber = (int) request()->query('surah_number', random_int(1, 114));
             $surahNumber = max(1, min(114, $surahNumber));
 
+            // Optional specific ayah (practice picker). Absent/invalid =
+            // random ayah within the surah, as before.
+            $requestedAyah = request()->query('ayah_number');
+            $requestedAyah = ($requestedAyah !== null && $requestedAyah !== '') ? (int) $requestedAyah : null;
+            if ($requestedAyah !== null && $requestedAyah < 1) {
+                $requestedAyah = null;
+            }
+
             $chapterResp = Http::timeout(15)->get(
                 "https://api.qurancdn.com/api/qdc/chapters/{$surahNumber}",
                 ['language' => 'en']
@@ -583,7 +591,26 @@ class StudentController extends Controller
                 ], 404);
             }
 
-            $selectedVerse = $verses[array_rand($verses)];
+            $selectedVerse = null;
+            if ($requestedAyah !== null) {
+                foreach ($verses as $candidate) {
+                    $candidateParts = explode(':', $candidate['verse_key'] ?? '0:0');
+                    if ((int) ($candidateParts[1] ?? 0) === $requestedAyah) {
+                        $selectedVerse = $candidate;
+                        break;
+                    }
+                }
+
+                if (!$selectedVerse) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Ayah {$requestedAyah} not found in Surah {$surahNumber}.",
+                    ], 404);
+                }
+            } else {
+                $selectedVerse = $verses[array_rand($verses)];
+            }
+
             $verseParts = explode(':', $selectedVerse['verse_key'] ?? '0:1');
             $verseNum = (int) ($verseParts[1] ?? 1);
 
@@ -601,6 +628,7 @@ class StudentController extends Controller
                     'surahNameArabic'  => $chapter['name_arabic'] ?? '',
                     'surahNameEnglish' => $chapter['name_simple'] ?? '',
                     'ayahNumber'       => $verseNum,
+                    'versesCount'      => count($verses),
                     'textTajweed'      => $tajweedText,
                     'textPlain'        => $plainText,
                     'translation'      => $translationText,

@@ -58,10 +58,10 @@
             $maxSeconds = $acoustic['required_max_s'] ?? ((($acoustic['required_counts'] ?? 2) >= 4) ? 2.5 : 1.25);
             $hold = '';
             if ($reason === 'missed') {
-                $hold = ' (no hold of at least ' . number_format((float) $requiredSeconds, 2) . 's detected)';
-            } elseif ($reason === 'too_long' && isset($acoustic['held_s']) && $maxSeconds !== null) {
+                $hold = (isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false) ? ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, needs at least ' . number_format((float) $requiredSeconds, 2) . 's)' : ' (no hold of at least ' . number_format((float) $requiredSeconds, 2) . 's detected)';
+            } elseif ($reason === 'too_long' && (isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false) && $maxSeconds !== null) {
                 $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, max ' . number_format((float) $maxSeconds, 2) . 's)';
-            } elseif (isset($acoustic['held_s'])) {
+            } elseif ((isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false)) {
                 $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, needs at least ' . number_format((float) $requiredSeconds, 2) . 's)';
             }
             $prefix = $reason === 'too_long'
@@ -70,6 +70,28 @@
             $suffix = $reason === 'too_long'
                 ? ' — shorten it to the required count.'
                 : ($reason === 'missed' ? '.' : ' — hold the vowel slightly longer.');
+            $quranLabFindings[] = $prefix . $wordAtUnit($item['i'] ?? -1) . $hold . $suffix;
+        }
+    }
+    foreach (($quranLabEngine['ghunnah'] ?? []) as $item) {
+        if (!empty($item['flagged']['strict']) || ($item['verdict'] ?? '') === 'weak') {
+            $acoustic = $item['acoustic'] ?? [];
+            $reason = $item['verdict_reason'] ?? '';
+            $ruleName = $item['rule'] ?? 'Ghunnah';
+            $hold = '';
+            if ($reason === 'missed') {
+                $hold = (isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false) ? ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, needs at least 0.45s)' : ' (no hold of at least 0.45s detected)';
+            } elseif ($reason === 'too_long' && (isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false)) {
+                $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, max ' . number_format((float) ($acoustic['required_max_s'] ?? 1.35), 2) . 's)';
+            } elseif ((isset($acoustic['held_s']) && ($acoustic['available'] ?? true) !== false)) {
+                $hold = ' (held ' . number_format((float) $acoustic['held_s'], 2) . 's, needs at least 0.45s)';
+            }
+            $prefix = $reason === 'too_long'
+                ? $ruleName . ' held too long in '
+                : ($reason === 'missed' ? $ruleName . ' missed in ' : $ruleName . ' too short in ');
+            $suffix = $reason === 'too_long'
+                ? ' — shorten the nasal hold.'
+                : ($reason === 'missed' ? '.' : ' — hold the nasal sound for 2 harakah.');
             $quranLabFindings[] = $prefix . $wordAtUnit($item['i'] ?? -1) . $hold . $suffix;
         }
     }

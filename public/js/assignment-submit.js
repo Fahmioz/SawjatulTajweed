@@ -99,7 +99,58 @@
         button.innerHTML = label;
     }
 
+    var micLevelRaf = null;
+    var micLevelCtx = null;
+    var micLevelAnalyser = null;
+
+    function startMicLevel(stream) {
+        try {
+            stopMicLevel();
+            document.body.classList.add('is-recording-mic');
+            var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            micLevelCtx = new AudioContextClass();
+            var source = micLevelCtx.createMediaStreamSource(stream);
+            micLevelAnalyser = micLevelCtx.createAnalyser();
+            micLevelAnalyser.fftSize = 512;
+            source.connect(micLevelAnalyser);
+            var data = new Uint8Array(micLevelAnalyser.fftSize);
+            var bar = document.getElementById('micLevelBar');
+            var tick = function () {
+                if (!micLevelAnalyser) return;
+                micLevelAnalyser.getByteTimeDomainData(data);
+                var sum = 0;
+                for (var i = 0; i < data.length; i++) {
+                    var v = (data[i] - 128) / 128;
+                    sum += v * v;
+                }
+                var rms = Math.sqrt(sum / data.length);
+                if (bar) bar.style.width = Math.min(100, Math.round(rms * 220)) + '%';
+                micLevelRaf = requestAnimationFrame(tick);
+            };
+            tick();
+        } catch (error) {
+            console.warn('Mic level meter unavailable:', error);
+        }
+    }
+
+    function stopMicLevel() {
+        document.body.classList.remove('is-recording-mic');
+        if (micLevelRaf) cancelAnimationFrame(micLevelRaf);
+        micLevelRaf = null;
+        if (micLevelAnalyser) {
+            try { micLevelAnalyser.disconnect(); } catch (e) { /* already disconnected */ }
+            micLevelAnalyser = null;
+        }
+        if (micLevelCtx) {
+            micLevelCtx.close().catch(function () {});
+            micLevelCtx = null;
+        }
+        var bar = document.getElementById('micLevelBar');
+        if (bar) bar.style.width = '0%';
+    }
+
     function stopStreams() {
+        stopMicLevel();
         if (audioStream) {
             audioStream.getTracks().forEach(function (track) {
                 track.stop();
@@ -116,7 +167,12 @@
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 throw new Error('This browser does not support microphone recording.');
             }
-            audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            // Disable noise suppression + AGC (they pump gain down after a
+            // loud start and swallow quiet tails); keep echo cancellation.
+            audioStream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+            });
+            startMicLevel(audioStream);
             var mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
                 ? 'audio/webm;codecs=opus'
                 : '';

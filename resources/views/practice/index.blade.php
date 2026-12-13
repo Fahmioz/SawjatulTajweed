@@ -526,6 +526,30 @@
 
     .control-buttons { gap: 10px; margin: 12px 0 0; }
 
+    /* Surah/ayah picker beside New Verse */
+    .verse-picker-row { align-items: flex-end; flex-wrap: wrap; }
+    .verse-picker-field { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+    .verse-picker-field label { color: var(--sp-muted); font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .verse-picker-field select {
+        background: rgba(255, 255, 255, .04);
+        border: 1px solid var(--sp-line);
+        border-radius: 11px;
+        color: var(--sp-paper);
+        color-scheme: dark;
+        font-size: .9rem;
+        font-weight: 600;
+        padding: 10px 12px;
+        min-height: 42px;
+    }
+    .verse-picker-field select option {
+        background-color: #0d1326;
+        color: var(--sp-paper);
+    }
+    .verse-picker-field select:focus { outline: 2px solid rgba(233, 185, 110, .55); outline-offset: 1px; }
+    .verse-picker-field select:disabled { opacity: .45; }
+    #practiceSurahSelect { min-width: min(280px, 78vw); }
+    #practiceAyahSelect { min-width: 130px; }
+
     /* Recording cluster — balanced and understated */
     .record-cluster {
         display: flex;
@@ -552,6 +576,28 @@
         background: rgba(255, 139, 128, .08);
     }
     .recording-timer { color: var(--sp-paper); font: 800 1.7rem 'Space Grotesk', sans-serif; margin: 0; }
+    .mic-level { width: min(280px, 80%); height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--sp-line); overflow: hidden; }
+    .mic-level span { display: block; height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, #58e3b0, #e9b96e 70%, #ff8b80); transition: width .08s linear; }
+    .mic-level-label { color: var(--sp-muted); font-size: .72rem; margin: 0; text-align: center; }
+    .mic-level-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+    .mic-level-wrap .mic-level { width: min(280px, 80%); }
+    /* While recording, float the meter at the bottom so level drops stay
+       visible while scrolling a long verse (mobile and desktop). */
+    body.is-recording-mic .mic-level-wrap {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        z-index: 90;
+        width: min(360px, 88vw);
+        padding: 10px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--sp-line);
+        background: rgba(9, 13, 24, .92);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+        backdrop-filter: blur(10px);
+    }
+    body.is-recording-mic .mic-level-wrap .mic-level { width: 100%; }
     .btn-record {
         width: 74px;
         height: 74px;
@@ -778,7 +824,52 @@
                 </div>
             </div>
 
-            <div class="control-buttons">
+            @php
+                $practiceSurahs = [
+                    1 => 'Al-Fatiha', 2 => 'Al-Baqarah', 3 => "Ali 'Imran", 4 => 'An-Nisa', 5 => "Al-Ma'idah",
+                    6 => "Al-An'am", 7 => "Al-A'raf", 8 => 'Al-Anfal', 9 => 'At-Tawbah', 10 => 'Yunus',
+                    11 => 'Hud', 12 => 'Yusuf', 13 => "Ar-Ra'd", 14 => 'Ibrahim', 15 => 'Al-Hijr',
+                    16 => 'An-Nahl', 17 => 'Al-Isra', 18 => 'Al-Kahf', 19 => 'Maryam', 20 => 'Ta-Ha',
+                    21 => 'Al-Anbiya', 22 => 'Al-Hajj', 23 => "Al-Mu'minun", 24 => 'An-Nur', 25 => 'Al-Furqan',
+                    26 => "Ash-Shu'ara", 27 => 'An-Naml', 28 => 'Al-Qasas', 29 => "Al-'Ankabut", 30 => 'Ar-Rum',
+                    31 => 'Luqman', 32 => 'As-Sajdah', 33 => 'Al-Ahzab', 34 => 'Saba', 35 => 'Fatir',
+                    36 => 'Ya-Sin', 37 => 'As-Saffat', 38 => 'Sad', 39 => 'Az-Zumar', 40 => 'Ghafir',
+                    41 => 'Fussilat', 42 => 'Ash-Shura', 43 => 'Az-Zukhruf', 44 => 'Ad-Dukhan', 45 => 'Al-Jathiyah',
+                    46 => 'Al-Ahqaf', 47 => 'Muhammad', 48 => 'Al-Fath', 49 => 'Al-Hujurat', 50 => 'Qaf',
+                    51 => 'Adh-Dhariyat', 52 => 'At-Tur', 53 => 'An-Najm', 54 => 'Al-Qamar', 55 => 'Ar-Rahman',
+                    56 => "Al-Waqi'ah", 57 => 'Al-Hadid', 58 => 'Al-Mujadila', 59 => 'Al-Hashr', 60 => 'Al-Mumtahanah',
+                    61 => 'As-Saf', 62 => "Al-Jumu'ah", 63 => 'Al-Munafiqun', 64 => 'At-Taghabun', 65 => 'At-Talaq',
+                    66 => 'At-Tahrim', 67 => 'Al-Mulk', 68 => 'Al-Qalam', 69 => 'Al-Haqqah', 70 => "Al-Ma'arij",
+                    71 => 'Nuh', 72 => 'Al-Jinn', 73 => 'Al-Muzzammil', 74 => 'Al-Muddaththir', 75 => 'Al-Qiyamah',
+                    76 => 'Al-Insan', 77 => 'Al-Mursalat', 78 => 'An-Naba', 79 => "An-Nazi'at", 80 => "'Abasa",
+                    81 => 'At-Takwir', 82 => 'Al-Infitar', 83 => 'Al-Mutaffifin', 84 => 'Al-Inshiqaq', 85 => 'Al-Buruj',
+                    86 => 'At-Tariq', 87 => "Al-A'la", 88 => 'Al-Ghashiyah', 89 => 'Al-Fajr', 90 => 'Al-Balad',
+                    91 => 'Ash-Shams', 92 => 'Al-Layl', 93 => 'Ad-Duha', 94 => 'Ash-Sharh', 95 => 'At-Tin',
+                    96 => "Al-'Alaq", 97 => 'Al-Qadr', 98 => 'Al-Bayyinah', 99 => 'Az-Zalzalah', 100 => "Al-'Adiyat",
+                    101 => "Al-Qari'ah", 102 => 'At-Takathur', 103 => "Al-'Asr", 104 => 'Al-Humazah', 105 => 'Al-Fil',
+                    106 => 'Quraysh', 107 => "Al-Ma'un", 108 => 'Al-Kawthar', 109 => 'Al-Kafirun', 110 => 'An-Nasr',
+                    111 => 'Al-Masad', 112 => 'Al-Ikhlas', 113 => 'Al-Falaq', 114 => 'An-Nas',
+                ];
+            @endphp
+            <div class="control-buttons verse-picker-row">
+                <div class="verse-picker-field">
+                    <label for="practiceSurahSelect">Surah</label>
+                    <select id="practiceSurahSelect" aria-label="Choose surah">
+                        <option value="">Choose surah…</option>
+                        @foreach ($practiceSurahs as $practiceSurahNumber => $practiceSurahName)
+                            <option value="{{ $practiceSurahNumber }}">{{ $practiceSurahNumber }} · {{ $practiceSurahName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="verse-picker-field">
+                    <label for="practiceAyahSelect">Ayah</label>
+                    <select id="practiceAyahSelect" disabled aria-label="Choose ayah">
+                        <option value="">Choose surah first</option>
+                    </select>
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="loadSelectedVerse()">
+                    <i class="fas fa-book-open"></i> Load Verse
+                </button>
                 <button class="btn btn-primary" onclick="loadNewVerse()">
                     <i class="fas fa-sync-alt"></i> New Verse
                 </button>
@@ -798,6 +889,10 @@
             <div class="record-cluster">
                 <div class="recording-status" id="recordingStatus">Ready to record</div>
                 <div class="recording-timer" id="recordingTimer">00:00</div>
+                <div class="mic-level-wrap">
+                    <div class="mic-level" aria-hidden="true"><span id="micLevelBar"></span></div>
+                    <p class="mic-level-label">Mic level — keep it steady in the green/yellow; if it drops, move closer to the mic</p>
+                </div>
 
                 <button class="btn-record" id="recordBtn" onclick="toggleRecording()" aria-label="Start a new recording">
                     <i class="fas fa-microphone" id="recordIcon"></i>
@@ -966,6 +1061,55 @@
     var savedPracticeSessionId = null;
     var savedPracticeReport = null;
     var practiceSavePromise = null;
+    var micLevelRaf = null;
+    var micLevelCtx = null;
+    var micLevelAnalyser = null;
+
+    function startMicLevel(stream) {
+        try {
+            stopMicLevel();
+            document.body.classList.add('is-recording-mic');
+            var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            micLevelCtx = new AudioContextClass();
+            var source = micLevelCtx.createMediaStreamSource(stream);
+            micLevelAnalyser = micLevelCtx.createAnalyser();
+            micLevelAnalyser.fftSize = 512;
+            source.connect(micLevelAnalyser);
+            var data = new Uint8Array(micLevelAnalyser.fftSize);
+            var bar = document.getElementById('micLevelBar');
+            var tick = function() {
+                if (!micLevelAnalyser) return;
+                micLevelAnalyser.getByteTimeDomainData(data);
+                var sum = 0;
+                for (var i = 0; i < data.length; i++) {
+                    var v = (data[i] - 128) / 128;
+                    sum += v * v;
+                }
+                var rms = Math.sqrt(sum / data.length);
+                if (bar) bar.style.width = Math.min(100, Math.round(rms * 220)) + '%';
+                micLevelRaf = requestAnimationFrame(tick);
+            };
+            tick();
+        } catch (e) {
+            console.warn('Mic level meter unavailable:', e);
+        }
+    }
+
+    function stopMicLevel() {
+        document.body.classList.remove('is-recording-mic');
+        if (micLevelRaf) cancelAnimationFrame(micLevelRaf);
+        micLevelRaf = null;
+        if (micLevelAnalyser) {
+            try { micLevelAnalyser.disconnect(); } catch (e) {}
+            micLevelAnalyser = null;
+        }
+        if (micLevelCtx) {
+            micLevelCtx.close().catch(function() {});
+            micLevelCtx = null;
+        }
+        var bar = document.getElementById('micLevelBar');
+        if (bar) bar.style.width = '0%';
+    }
 
     function renderPracticeQalqalahResult(report, target) {
         if (!target) return;
@@ -1007,12 +1151,13 @@
 
         function maddHoldText(item) {
             var acoustic = item.acoustic || {};
-            if (!Number.isFinite(acoustic.held_s)) return '';
+            var heldS = acoustic.available === false ? 0 : acoustic.held_s;
+            if (!Number.isFinite(heldS)) return '';
             if (item.verdict_reason === 'too_long') {
-                return ' (held ' + acoustic.held_s.toFixed(2) + 's, max '
+                return ' (held ' + heldS.toFixed(2) + 's, max '
                     + maddRequiredMaxS(item).toFixed(2) + 's)';
             }
-            return ' (held ' + acoustic.held_s.toFixed(2) + 's, needs at least '
+            return ' (held ' + heldS.toFixed(2) + 's, needs at least '
                 + maddRequiredMinS(item).toFixed(2) + 's)';
         }
 
@@ -1101,28 +1246,43 @@
         var maddItems = (report.result.madd && Array.isArray(report.result.madd.items))
             ? report.result.madd.items.filter(function(item) { return item && Number.isInteger(item.i); })
             : [];
-        if (maddItems.length) {
+        var ghunnahItems = Array.isArray(report.result.ghunnah)
+            ? report.result.ghunnah.filter(function(item) { return item && Number.isInteger(item.i); })
+            : [];
+        if (maddItems.length || ghunnahItems.length) {
             var maddPassed = maddItems.filter(function(item) { return item.verdict === 'pass'; });
             var maddFindings = maddItems.filter(function(item) {
+                return item.verdict === 'weak' || (item.flagged && item.flagged.strict === true);
+            });
+            var ghunnahPassed = ghunnahItems.filter(function(item) { return item.verdict === 'pass'; });
+            var ghunnahFindings = ghunnahItems.filter(function(item) {
                 return item.verdict === 'weak' || (item.flagged && item.flagged.strict === true);
             });
             var maddChecked = maddItems.filter(function(item) {
                 return item.verdict === 'pass' || item.verdict === 'weak' || Number.isFinite(item.ratio);
             });
-            var maddTotal = maddItems.filter(function(item) { return item.verdict_reason !== 'lazim_disabled'; }).length;
+            var maddTotal = maddItems.filter(function(item) { return item.verdict_reason !== 'lazim_disabled'; }).length
+                + ghunnahItems.length;
             var maddBadWords = maddFindings
-                .map(function(item) { return arabicWordAt(item.i) + ' (' + maddIssueLabel(item) + ')'; })
+                .map(function(item) { return arabicWordAt(item.i) + ' (Madd - ' + maddIssueLabel(item) + ')'; })
+                .concat(ghunnahFindings.map(function(item) {
+                    return arabicWordAt(item.i) + ' (' + (item.rule || 'Ghunnah') + ' - ' + maddIssueLabel(item) + ')';
+                }))
                 .filter(function(text, index, arr) { return arr.indexOf(text) === index; });
+            var detectedHolds = maddPassed.concat(ghunnahPassed)
+                .filter(function(item) { return item.acoustic && Number.isFinite(item.acoustic.held_s); })
+                .map(function(item) { return arabicWordAt(item.i) + ' ' + item.acoustic.held_s.toFixed(2) + 's'; });
             var maddSummary = report.check_status?.madd === 'off'
                 ? 'Madd feedback is not available for this recitation.'
-                : !maddChecked.length
+                : !maddChecked.length && !ghunnahItems.length
                     ? 'We could not measure the Madd length in this take. Try recording again.'
-                    : 'Accurate: ' + maddPassed.length + '/' + maddTotal
-                        + '. Too short, too long, or missed: '
-                        + (maddBadWords.length ? maddBadWords.join(', ') : 'none') + '.';
+                    : 'Accurate: ' + (maddPassed.length + ghunnahPassed.length) + '/' + maddTotal
+                        + '. Issues: '
+                        + (maddBadWords.length ? maddBadWords.join(', ') : 'none')
+                        + '. Detected holds: ' + (detectedHolds.length ? detectedHolds.join(', ') : 'none') + '.';
             var maddEntries = maddFindings.map(function(item) {
                 if (item.verdict_reason === 'missed') {
-                    var heldPart = item.acoustic && Number.isFinite(item.acoustic.held_s)
+                    var heldPart = item.acoustic && Number.isFinite(item.acoustic.held_s) && item.acoustic.available !== false
                         ? ' (held ' + item.acoustic.held_s.toFixed(2) + 's, needs at least ' + maddRequiredMinS(item).toFixed(2) + 's)'
                         : ' (needs at least ' + maddRequiredMinS(item).toFixed(2) + 's)';
                     return 'Missed Madd near ' + arabicWordAt(item.i) + heldPart + ' — hold the vowel for its full count.';
@@ -1130,16 +1290,21 @@
                 return item.verdict_reason === 'too_long'
                     ? 'Madd held too long near ' + arabicWordAt(item.i) + maddHoldText(item) + ' — shorten it to the required count.'
                     : 'Madd too short near ' + arabicWordAt(item.i) + maddHoldText(item) + ' — hold the vowel slightly longer.';
-            }).filter(function(text, index, arr) { return arr.indexOf(text) === index; });
-            if (!maddFindings.length && maddPassed.length) {
-                var detectedHolds = maddPassed
-                    .filter(function(item) { return item.acoustic && Number.isFinite(item.acoustic.held_s); })
-                    .map(function(item) { return wordLocation(item.i) + ' ' + item.acoustic.held_s.toFixed(2) + 's'; });
-                if (detectedHolds.length) {
-                    maddSummary += ' Detected holds: ' + detectedHolds.join(', ') + '.';
+            }).concat(ghunnahFindings.map(function(item) {
+                var rule = item.rule || 'Ghunnah';
+                if (item.verdict_reason === 'missed') {
+                    var ghHeldPart = item.acoustic && Number.isFinite(item.acoustic.held_s) && item.acoustic.available !== false
+                        ? ' (held ' + item.acoustic.held_s.toFixed(2) + 's, needs at least 0.45s)'
+                        : ' (needs at least 0.45s)';
+                    return 'Missed ' + rule + ' near ' + arabicWordAt(item.i) + ghHeldPart + ' — hold the nasal sound for 2 harakah.';
                 }
-            }
-            addSection('Madd (Elongation)', maddSummary, maddEntries);
+                var held = item.acoustic && Number.isFinite(item.acoustic.held_s)
+                    ? item.acoustic.held_s.toFixed(2) : '?';
+                return item.verdict_reason === 'too_long'
+                    ? rule + ' held too long near ' + arabicWordAt(item.i) + ' (held ' + held + 's, max ' + ((item.acoustic && Number.isFinite(item.acoustic.required_max_s)) ? item.acoustic.required_max_s.toFixed(2) : '1.35') + 's) — shorten the nasal hold.'
+                    : rule + ' too short near ' + arabicWordAt(item.i) + ' (held ' + held + 's, needs at least 0.45s) — hold the nasal sound for 2 harakah.';
+            })).filter(function(text, index, arr) { return arr.indexOf(text) === index; });
+            addSection('Madd & Ghunnah', maddSummary, maddEntries);
         }
 
     }
@@ -1167,6 +1332,7 @@
     // Load random verse on page load
     document.addEventListener('DOMContentLoaded', function() {
         initArabicSizeControl();
+        initVersePicker();
         console.log('DOM Content Loaded');
         console.log('Starting to load verse...');
         loadNewVerse();
@@ -1194,16 +1360,80 @@
         });
     }
 
+    // Ayah counts per surah (standard Madani mushaf; sum 6236).
+    var PRACTICE_SURAH_AYAH_COUNTS = [7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
+
+    function populateAyahOptions(surahNumber, selectedAyah) {
+        var ayahSelect = document.getElementById('practiceAyahSelect');
+        if (!ayahSelect) return;
+        var count = surahNumber ? (PRACTICE_SURAH_AYAH_COUNTS[Number(surahNumber) - 1] || 0) : 0;
+        ayahSelect.innerHTML = '';
+        if (!count) {
+            var placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Choose surah first';
+            ayahSelect.appendChild(placeholder);
+            ayahSelect.disabled = true;
+            return;
+        }
+        for (var i = 1; i <= count; i++) {
+            var option = document.createElement('option');
+            option.value = String(i);
+            option.textContent = 'Ayah ' + i;
+            ayahSelect.appendChild(option);
+        }
+        ayahSelect.disabled = false;
+        if (selectedAyah) ayahSelect.value = String(selectedAyah);
+    }
+
+    function syncVersePicker(surahNumber, ayahNumber) {
+        var surahSelect = document.getElementById('practiceSurahSelect');
+        if (surahSelect && surahNumber) surahSelect.value = String(surahNumber);
+        populateAyahOptions(surahNumber, ayahNumber);
+    }
+
+    function initVersePicker() {
+        var surahSelect = document.getElementById('practiceSurahSelect');
+        if (!surahSelect) return;
+        surahSelect.addEventListener('change', function() {
+            populateAyahOptions(this.value || null, null);
+        });
+    }
+
+    function loadSelectedVerse() {
+        var surahSelect = document.getElementById('practiceSurahSelect');
+        var ayahSelect = document.getElementById('practiceAyahSelect');
+        if (!surahSelect || !surahSelect.value) {
+            alert('Choose a surah first.');
+            return;
+        }
+        loadVerse(surahSelect.value, ayahSelect && ayahSelect.value ? ayahSelect.value : null);
+    }
+
     function loadNewVerse() {
-        console.log('=== loadNewVerse() called ===');
-        
+        loadVerse(null, null);
+    }
+
+    function loadVerse(surahNumber, ayahNumber) {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            alert('Stop your recording before loading another verse.');
+            return;
+        }
+        console.log('=== loadVerse() called ===', surahNumber, ayahNumber);
+
         console.log('Step 1: Show loading state');
         document.getElementById('ayahArabic').innerHTML = '<div class="loading">Loading verse...</div>';
         document.getElementById('surahInfo').textContent = '---';
         document.getElementById('ayahInfo').textContent = '---';
-        
+
+        var verseUrl = '{{ route("student.practice.verse") }}';
+        var verseParams = [];
+        if (surahNumber) verseParams.push('surah_number=' + encodeURIComponent(surahNumber));
+        if (ayahNumber) verseParams.push('ayah_number=' + encodeURIComponent(ayahNumber));
+        if (verseParams.length) verseUrl += '?' + verseParams.join('&');
+
         console.log('Step 2: Fetch verse from backend QDC endpoint');
-        fetch('{{ route("student.practice.verse") }}', {
+        fetch(verseUrl, {
             headers: {
                 'Accept': 'application/json'
             }
@@ -1232,6 +1462,7 @@
                     document.getElementById('ayahArabic').innerHTML = verse.textTajweed || verse.textPlain || '';
                     document.getElementById('surahInfo').textContent = verse.surahNameEnglish + (verse.surahNameArabic ? ' (' + verse.surahNameArabic + ')' : '');
                     document.getElementById('ayahInfo').textContent = 'Ayah ' + verse.ayahNumber;
+                    syncVersePicker(verse.surahNumber, verse.ayahNumber);
 
                     if (!currentExpectedText) {
                         currentExpectedText = (document.getElementById('ayahArabic').textContent || '').trim();
@@ -1262,6 +1493,7 @@
     }
 
     window.loadNewVerse = loadNewVerse;
+    window.loadSelectedVerse = loadSelectedVerse;
 
     function toggleRecording() {
         console.log('toggleRecording() called');
@@ -1272,15 +1504,21 @@
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             stopRecording();
         } else {
-            navigator.mediaDevices.getUserMedia({ 
+            navigator.mediaDevices.getUserMedia({
             audio: {
+                // Keep echo cancellation (loudspeaker echo), but disable
+                // noise suppression + AGC: they pump the gain down after a
+                // loud start and swallow quiet vowel tails, which corrupts
+                // duration measurement.
                 echoCancellation: true,
-                noiseSuppression: true,
+                noiseSuppression: false,
+                autoGainControl: false,
                 sampleRate: 44100
             }
         })
         .then(async function(stream) {
             console.log('Microphone access granted');
+            startMicLevel(stream);
 
             recordedBlob = null;
             currentQuranLabReport = null;
@@ -1363,6 +1601,7 @@
 
     function stopRecording() {
         console.log('stopRecording() called');
+        stopMicLevel();
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
             if (window.QuranLabRecitation) {
