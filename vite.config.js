@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/landing.js',
                 'resources/js/quranlab-recitation.js',
+                'resources/js/memorization-pronunciation.js',
             ],
             refresh: true,
         }),
