@@ -47,10 +47,7 @@ class MemorizationSessionRenderTest extends TestCase
         $response->assertOk();
         $response->assertSee('id="scr-check"', false);
         $response->assertSee('id="btn-begin" onclick="startSession()" disabled', false);
-        $response->assertSee('id="chk-retry" onclick="retryAyahFromCheck()" hidden', false);
-        $response->assertSee('Retry Ayah', false);
         $response->assertSee('id="chk-continue" onclick="continueAfterCheck()" disabled', false);
-        $response->assertSee('retryAyahFromCheck', false);
         $response->assertSee('id="ms-pron-status"', false);
         $response->assertSee('id="success-pronunciation-note"', false);
         $response->assertSee('memorization-pronunciation', false);

@@ -606,11 +606,8 @@ th, td { padding: 12px 14px; border-bottom: 1px solid var(--sp-line); text-align
 .ms-check-meta { color: var(--sp-muted); font-size: .7rem; opacity: .85; }
 .ms-check-disclaimer { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--sp-line); color: var(--sp-muted); font-size: .74rem; line-height: 1.55; }
 .ms-check-disclaimer i { color: var(--sp-gold); margin-top: 2px; }
-.ms-check-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; width: 100%; }
-.ms-check-actions .btn-begin,
-.ms-check-actions .btn-retry { display: inline-flex; align-items: center; gap: 9px; }
-.ms-check-actions .btn-retry { background: rgba(255,255,255,.04); color: var(--sp-paper); border: 1px solid var(--sp-line); }
-.ms-check-actions [hidden] { display: none !important; }
+.ms-check-actions { display: flex; justify-content: center; width: 100%; }
+.ms-check-actions .btn-begin { display: inline-flex; align-items: center; gap: 9px; }
 @media (max-width: 560px) {
     .ms-check-screen { padding: 20px 14px; }
     .ms-finding { flex-direction: column; }
