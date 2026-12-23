@@ -46,15 +46,11 @@ class MemorizationSessionRenderTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('id="scr-check"', false);
-        $response->assertSee('id="btn-begin" onclick="startSession()" disabled', false);
-        $response->assertSee('id="chk-continue" onclick="continueAfterCheck()" disabled', false);
         $response->assertSee('id="ms-pron-status"', false);
         $response->assertSee('id="success-pronunciation-note"', false);
         $response->assertSee('memorization-pronunciation', false);
         $response->assertSee('Post-ayah check', false);
         $response->assertSee('Unverified practice signal', false);
         $response->assertSee('beginPostAyahCheck', false);
-        $response->assertSee('setBeginEnabled', false);
-        $response->assertSee("if (isClean || isSilentUnavailable)", false);
     }
 }

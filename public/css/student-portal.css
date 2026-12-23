@@ -542,7 +542,6 @@ th, td { padding: 12px 14px; border-bottom: 1px solid var(--sp-line); text-align
 .no-sr-warn { color: var(--sp-danger); background: rgba(255,139,128,.10); border: 1px solid rgba(255,139,128,.32); border-radius: 12px; padding: 12px 16px; max-width: 620px; font-size: .88rem; line-height: 1.6; text-align: center; }
 .btn-begin, .btn-retry, .btn-restart, .btn-stop { border-radius: 11px; padding: 11px 18px; font-weight: 800; }
 .btn-begin { background: var(--sp-gold); color: var(--sp-ink); border: 1px solid var(--sp-gold); }
-.btn-begin:disabled, .btn-retry:disabled, .btn-restart:disabled, .btn-stop:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.45); }
 .btn-retry { background: var(--sp-gold); color: var(--sp-ink); border: 1px solid var(--sp-gold); }
 .btn-restart { background: rgba(255,255,255,.04); color: var(--sp-paper); border: 1px solid var(--sp-line); }
 .listening-bar { display: inline-flex; align-items: center; gap: 9px; color: var(--sp-mint); font-weight: 800; }
