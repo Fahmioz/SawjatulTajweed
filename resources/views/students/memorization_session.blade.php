@@ -70,7 +70,7 @@
         <p class="ms-pron-status is-loading" id="ms-pron-status" role="status" aria-live="polite">
             <i class="fas fa-spinner fa-spin"></i> Preparing pronunciation check…
         </p>
-        <button class="btn-begin" onclick="startSession()">
+        <button class="btn-begin" id="btn-begin" onclick="startSession()" disabled>
             <i class="fas fa-microphone mic-icon"></i> Begin Recitation
         </button>
     </div>
@@ -126,7 +126,7 @@
         </div>
 
         <div class="ms-check-actions">
-            <button type="button" class="btn-begin" id="chk-continue" onclick="continueAfterCheck()">
+            <button type="button" class="btn-begin" id="chk-continue" onclick="continueAfterCheck()" disabled>
                 <span id="chk-continue-label">Continue to next ayah</span>
                 <i class="fas fa-arrow-right"></i>
             </button>
@@ -436,6 +436,7 @@ let pronunciationReports = [];
 let pendingCheckToken = 0;
 let sessionSeq = 0;
 let ayahAudioIncomplete = false;
+let pronunciationAvailable = false;
 
 // ── UI helpers ──────────────────────────────────────────────────────────────
 const memorizationSurahNumber = {{ (int) $surahData['number'] }};
@@ -522,28 +523,40 @@ function setPronReadiness(kind, text) {
     el.appendChild(document.createTextNode(text));
 }
 
+function setBeginEnabled(enabled) {
+    const btn = document.getElementById('btn-begin');
+    if (btn) btn.disabled = !enabled;
+}
+
 function initPronReadiness() {
     const pron = pronApi();
     if (!pron) {
+        pronunciationAvailable = false;
         setPronReadiness('unavailable', 'Pronunciation checker script did not load — word recall still works.');
+        setBeginEnabled(true);
         return;
     }
     setPronReadiness('loading', 'Preparing pronunciation check (QuranLab V4)…');
     pron.ready.then(ok => {
         if (ok) {
+            pronunciationAvailable = true;
             const info = pron.modelInfo;
             const version = info
                 ? ` ${info.id}${info.version ? ' · engine ' + info.version : ''}`
                 : '';
             setPronReadiness('ready', `Pronunciation check ready (QuranLab${version}).`);
         } else {
+            pronunciationAvailable = false;
             setPronReadiness(
                 'unavailable',
                 `Pronunciation check unavailable${pron.error ? ' — ' + pron.error : ''}. Word recall still works.`
             );
         }
+        setBeginEnabled(true);
     }).catch(() => {
+        pronunciationAvailable = false;
         setPronReadiness('unavailable', 'Pronunciation check unavailable. Word recall still works.');
+        setBeginEnabled(true);
     });
 }
 
@@ -688,7 +701,7 @@ async function beginPostAyahCheck(completedIndex, isLast) {
     document.getElementById('chk-ayah').textContent = verse.number;
     document.getElementById('chk-status').className = 'ms-check-status is-loading';
     document.getElementById('chk-status').textContent = 'Checking pronunciation…';
-    document.getElementById('chk-continue').disabled = false;
+    document.getElementById('chk-continue').disabled = true;
     const nextAyah = processed[st.ayahIdx];
     document.getElementById('chk-continue-label').textContent = isLast
         ? 'Finish surah'
@@ -699,8 +712,10 @@ async function beginPostAyahCheck(completedIndex, isLast) {
 
     updateProgress();
     document.getElementById('hdr-ayah').textContent = verse.number;
-    show('scr-check');
     document.getElementById('stop-bar').style.display = 'flex';
+    // Keep the recitation screen visible while the check runs. A clean ayah
+    // auto-continues without interruption; only findings/errors show this screen.
+    document.getElementById('interim-box').textContent = 'Checking pronunciation…';
 
     // Always end the current ayah's audio segment so the next ayah starts clean.
     const audio = pron && typeof pron.endAyah === 'function' ? pron.endAyah() : null;
@@ -736,12 +751,29 @@ async function beginPostAyahCheck(completedIndex, isLast) {
         if (st.phase === 'done') updateSuccessSummary();
         return;
     }
+
+    document.getElementById('interim-box').textContent = '';
+    const findings = Array.isArray(report.findings) ? report.findings : [];
+    // Smooth path: no findings, skipped after a word retry, or checker not
+    // available for the whole session -> move on without interrupting.
+    const isClean = report.status === 'judged' && findings.length === 0;
+    const isSilentUnavailable = report.status !== 'judged'
+        && (report.status === 'skipped' || !pronunciationAvailable);
+    if (isClean || isSilentUnavailable) {
+        continueAfterCheck();
+        return;
+    }
+
+    // Findings or an unexpected checker error: show them and wait for Continue.
     renderCheckReport(report, verse);
+    document.getElementById('chk-continue').disabled = false;
+    show('scr-check');
 }
 
 function continueAfterCheck() {
     if (st.phase !== 'checking') return;
     pendingCheckToken++; // ignore a late result if the student continues early
+    document.getElementById('chk-continue').disabled = true;
 
     if (st.surahComplete) {
         st.phase = 'done';
