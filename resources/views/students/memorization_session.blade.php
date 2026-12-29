@@ -126,6 +126,9 @@
         </div>
 
         <div class="ms-check-actions">
+            <button type="button" class="btn-retry" id="chk-retry" onclick="retryAyahFromCheck()" hidden>
+                <i class="fas fa-step-backward"></i> Retry Ayah
+            </button>
             <button type="button" class="btn-begin" id="chk-continue" onclick="continueAfterCheck()" disabled>
                 <span id="chk-continue-label">Continue to next ayah</span>
                 <i class="fas fa-arrow-right"></i>
@@ -702,6 +705,7 @@ async function beginPostAyahCheck(completedIndex, isLast) {
     document.getElementById('chk-status').className = 'ms-check-status is-loading';
     document.getElementById('chk-status').textContent = 'Checking pronunciation…';
     document.getElementById('chk-continue').disabled = true;
+    document.getElementById('chk-retry').hidden = true;
     const nextAyah = processed[st.ayahIdx];
     document.getElementById('chk-continue-label').textContent = isLast
         ? 'Finish surah'
@@ -767,13 +771,49 @@ async function beginPostAyahCheck(completedIndex, isLast) {
     // Findings or an unexpected checker error: show them and wait for Continue.
     renderCheckReport(report, verse);
     document.getElementById('chk-continue').disabled = false;
+    // Offer a full-ayah retry only when pronunciation differences were found.
+    document.getElementById('chk-retry').hidden = !(report.status === 'judged' && findings.length > 0);
     show('scr-check');
+}
+
+function retryAyahFromCheck() {
+    if (st.phase !== 'checking') return;
+    const completedIndex = st.ayahIdx - 1;
+    if (completedIndex < 0) return;
+    pendingCheckToken++;
+    st.surahComplete = false;
+    delete pronunciationReports[completedIndex];
+
+    // Rewind to the checked ayah: remove its transcript and reset the audio
+    // take so the student recites the whole ayah cleanly from word 1.
+    let keepCount = 0;
+    for (let i = 0; i < completedIndex; i++) {
+        keepCount += processed[i].units.length + 1; // +1 for separator
+    }
+    st.display = st.display.slice(0, keepCount);
+    st.ayahIdx = completedIndex;
+    st.wordIdx = 0;
+    st.phase = 'active';
+    st.errInfo = null;
+    ayahAudioIncomplete = false;
+    const pron = pronApi();
+    if (pron) pron.resetAyah();
+    setDot(completedIndex, 'active');
+    updateProgress();
+    document.getElementById('interim-box').textContent = '';
+    document.getElementById('stop-bar').style.display = 'flex';
+    document.getElementById('chk-retry').hidden = true;
+    document.getElementById('chk-continue').disabled = true;
+    renderTranscript();
+    show('scr-active');
+    if (recog) { try { recog.start(); } catch (e) {} }
 }
 
 function continueAfterCheck() {
     if (st.phase !== 'checking') return;
     pendingCheckToken++; // ignore a late result if the student continues early
     document.getElementById('chk-continue').disabled = true;
+    document.getElementById('chk-retry').hidden = true;
 
     if (st.surahComplete) {
         st.phase = 'done';
